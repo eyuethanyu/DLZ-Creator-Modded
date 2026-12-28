@@ -85,13 +85,13 @@ function DLZMOD_hpBusy() {
 // A settings load holds off new edits. For each jack an older ramp must also finish before
 // reporting success. Even an explicit return to the current curve supersedes a pending Apply.
 async function DLZMOD_hpRestore(live, state, set, later = setTimeout) {
-  const wait = [];
+  const wait = new Set(Object.values(DLZMOD_hpJobs || {}).map((job) => job.done));
   const get = (key) => live.state()[key];
   for (const [k, value] of Object.entries(state)) {
     if (!k.startsWith("dlzmod.hp.") || !DLZMOD_hpSetting(k, value)) continue;
     if (k.endsWith(".live")) {
       const done = DLZMOD_hpQueue(k.slice(0, -4), value, get, set, later);
-      if (done) wait.push(done);
+      if (done) wait.add(done);
     } else if (value !== get(k)) set(k, value);
   }
   const ok = await Promise.all(wait);

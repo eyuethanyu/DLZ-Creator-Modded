@@ -70,10 +70,12 @@ function DLZMOD_settingsFits(key, have, value) {
 
 // the mixer's state with the file's values on top: a key is taken only when this mixer has it, the
 // value fits (DLZMOD_settingsFits) and it is not excluded. So a key of the other model or another
-// version never comes in, and the lock stays. Returns {state, taken, left: the keys not taken}
+// version never comes in, and the lock stays. Keep explicit headphone selections separate:
+// live may still be the previous curve while a jack fades down. A missing key must not recall it.
 function DLZMOD_settingsMerge(base, file) {
   const out = Object.assign({}, base);
   const skip = DLZMOD_settingsExcluded();
+  const headphones = {};
   const left = [];
   let taken = 0;
   for (const k of Object.keys(file)) {
@@ -82,10 +84,11 @@ function DLZMOD_settingsMerge(base, file) {
       DLZMOD_settingsFits(k, base[k], file[k]);
     if (ok) {
       out[k] = file[k];
+      if (k.startsWith("dlzmod.hp.")) headphones[k] = file[k];
       taken++;
     } else left.push(k);
   }
-  return { state: out, taken: taken, left: left };
+  return { state: out, taken: taken, left: left, headphones };
 }
 
 // ---- the pads' sounds: Mackie's own six are in /srv on every card, the owner's are files on the SD
@@ -655,12 +658,13 @@ function DLZMOD_settingsKeep(p, state, bootId) {
 
 // value by value as a snapshot is loaded (stock's setDataKey: the screen, dspserver, faderlink and the
 // saved state all get it), only what differs from now. The pads last. Returns how many differ
-async function DLZMOD_settingsApply(live, state, set = globalThis.setDataKey, later = setTimeout) {
+async function DLZMOD_settingsApply(live, state, set = globalThis.setDataKey, later = setTimeout, headphones = state) {
   const now = live.state();
   const differ = Object.keys(state).filter((k) => JSON.stringify(state[k]) !== JSON.stringify(now[k]));
   const padOf = (k) => (/^B\.\d+\.\d+\./.exec(k) || [""])[0];
-  await DLZMOD_hpRestore(live, state, set, later);
-  for (const k of differ) if (!padOf(k) && !k.startsWith("dlzmod.hp.")) set(k, state[k]);
+  await DLZMOD_hpRestore(live, headphones, set, later);
+  const direct = differ.filter((k) => !padOf(k) && !k.startsWith("dlzmod.hp."));
+  for (const k of direct) set(k, state[k]);
   // as stock sets it for a screen's change of One Tap
   if (differ.includes("settings.rec.onetap") && !now.hw_amix) set("hw_rec_ban", state["settings.rec.onetap"]);
   // the mute buttons' memory and what a pad holds (a fade, an intercom), as at a start and a factory reset
@@ -729,11 +733,11 @@ function DLZMOD_settingsLinkLevels(state, lite = globalThis.isDLZLite) {
 }
 
 // the values set with the state save held, then saved at once: "loaded" on the screen means on the card
-async function DLZMOD_settingsApplySaved(live, state, set, later = setTimeout) {
+async function DLZMOD_settingsApplySaved(live, state, set, later = setTimeout, headphones = state) {
   let n;
   DLZMOD_settingsState.setting = true;
   try {
-    n = await DLZMOD_settingsApply(live, state, set, later);
+    n = await DLZMOD_settingsApply(live, state, set, later, headphones);
   } finally {
     DLZMOD_settingsState.setting = false;
   }
@@ -774,7 +778,7 @@ async function DLZMOD_settingsLoadRun(root, o) {
   DLZMOD_linkSnap(own, (k) => o.live.state()[k]);
   const merged = DLZMOD_settingsMerge(o.live.state(), own);
   DLZMOD_settingsLinkLevels(merged.state);
-  const n = await DLZMOD_settingsApplySaved(o.live, merged.state, o.set);
+  const n = await DLZMOD_settingsApplySaved(o.live, merged.state, o.set, setTimeout, merged.headphones);
   console.log("dlzmod: settings: loaded: " + n + " values changed, " + presets + " presets, " + pads.paths.size + " pad sounds (" +
     pads.made.length + " new); " + merged.left.length + " keys left out" + (merged.left.length ? ": " + merged.left.slice(0, 20).join(", ") : ""));
   const names = await DLZMOD_settingsNames(scan.system, o.run || DLZMOD_run, o.names);

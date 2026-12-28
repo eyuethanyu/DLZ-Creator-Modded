@@ -120,6 +120,38 @@ test("headphones: a settings import validates slots and live curves before touch
   assert.deepStrictEqual(writes[i - 1], [fade, -90]);
 });
 
+test("headphones: only a valid explicit live key may supersede an in-flight Apply during settings restore", async () => {
+  const key = "dlzmod.hp.0.live", fade = "dlzmod.hp.0.fade";
+  const active = [1, -20, ...Array(10).fill([1000, 0, 1]).flat()];
+  const pending = active.slice();
+  pending[1] = -24;
+  const old = JSON.stringify(active), target = JSON.stringify(pending);
+  const other = { "settings.rec.onetap": 1 };
+  for (const [file, curves] of [[other, [target]], [{ ...other, [key]: "{" }, [target]],
+    [{ ...other, [key]: old }, [target, old]]]) {
+    const state = { [key]: old, [fade]: 0, "settings.rec.onetap": 0 };
+    const timers = [], writes = [], saved = [];
+    const later = (fn) => timers.push(fn);
+    const set = (k, v) => { state[k] = v; if (k === key) writes.push(v); };
+    const io = { state: () => state, seed: () => {}, pad: () => {}, save: () => saved.push({ ...state }) };
+    ctx.DLZMOD_hpChange({ jack: 0, values: pending }, (k) => state[k], set, false, later);
+    const merged = ctx.DLZMOD_settingsMerge(state, file);
+    assert.strictEqual(merged.state[key], old, "same pre-ramp state for all files");
+    assert.strictEqual(merged.headphones[key], curves.length === 2 ? old : undefined);
+    const loaded = ctx.DLZMOD_settingsApplySaved(io, merged.state, set, later, merged.headphones);
+    await Promise.resolve();
+    assert.deepStrictEqual(saved, [], "no state saved before draining the jack queue");
+    while (timers.length) timers.shift()();
+    await loaded;
+    assert.deepStrictEqual(writes, curves);
+    assert.strictEqual(saved.length, 1);
+    assert.strictEqual(saved[0][key], curves.at(-1));
+    assert.strictEqual(saved[0][fade], 0);
+    assert.strictEqual(saved[0]["settings.rec.onetap"], 1);
+    assert.strictEqual(ctx.DLZMOD_hpBusy(), false);
+  }
+});
+
 test("headphones: settings import after Apply finishes last, save waits for the jack to come back", async () => {
   const pk = "dlzmod.hp.0.", liveKey = pk + "live";
   const old = [1, -30, ...Array(10).fill([1000, 0, 1]).flat()];
