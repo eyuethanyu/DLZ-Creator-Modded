@@ -23,6 +23,7 @@ const rtaReset = () => {
   ctx.DLZMOD_rtaState.page = null;
   ctx.DLZMOD_rtaState.prefix = "";
   ctx.DLZMOD_rtaState.tap = 0;
+  ctx.DLZMOD_rtaState.settleUntil = 0;
   ctx.DLZMOD_rtaStop(true);
   ctx.DLZMOD_rtaState.smooth.code = undefined;
   ctx.DLZMOD_rtaState.smooth.levels = undefined;
@@ -314,26 +315,81 @@ test("EQ spectrum: a mode, strip or remote tap change clears both the trace and 
   ctx.DLZMOD_rtaSwitched();
   assert.strictEqual(pg.eq.rtaData, null);
   assert.strictEqual(pg.eq.got.at(-1), null);
-  rtaAt(rtaMsg(Array(20).fill(-40)), 1033);
+  rtaAt(rtaMsg(Array(20).fill(-10)), 1033);
+  assert.strictEqual(pg.eq.rtaData, null, "delayed post frame");
+  rtaAt(rtaMsg(Array(20).fill(-40)), 1165);
   assert.ok(ctx.DLZMOD_rtaAnim().target.every((v) => Math.abs(v - 1 / 3) < 1e-9), "no post levels in pre");
   ctx.DLZMOD_rtaSync(pg, "i.2.");
   assert.strictEqual(ctx.Data.get("dlzmod.rta"), 25);
   assert.strictEqual(pg.eq.rtaData, null);
-  rtaAt(rtaMsg(Array(20).fill(-30)), 1066);
+  rtaAt(rtaMsg(Array(20).fill(-40)), 1198);
+  assert.strictEqual(pg.eq.rtaData, null, "delayed master frame");
+  rtaAt(rtaMsg(Array(20).fill(-30)), 1330);
   assert.ok(pg.eq.rtaData);
   ctx.Data.data["dlzmod.rta"] = 9;
   ctx.DLZMOD_rtaChanged();
   assert.strictEqual(pg.eq.rtaData, null);
-  rtaAt(rtaMsg(Array(20).fill(-20)), 1099);
+  rtaAt(rtaMsg(Array(20).fill(-20)), 1363);
   assert.strictEqual(pg.eq.rtaData, null, "the other mode for the same strip");
   assert.strictEqual(ctx.DLZMOD_rtaSelection("f.0."), 0);
   ctx.Data.data["dlzmod.rta"] = 25;
   ctx.DLZMOD_rtaChanged();
-  rtaAt(rtaMsg([-10]), 1132);
+  rtaAt(rtaMsg([-10]), 1396);
   assert.strictEqual(pg.eq.rtaData, null, "truncated frame");
-  rtaAt(rtaMsg(Array(20).fill(-50)), 1165);
+  rtaAt(rtaMsg(Array(20).fill(-50)), 1528);
+  assert.strictEqual(pg.eq.rtaData, null, "only a complete message starts the wait");
+  rtaAt(rtaMsg(Array(20).fill(-50)), 1660);
   assert.ok(pg.eq.rtaData, "remote tap matching the same strip and mode can resume");
 });
+for (const browser of [false, true]) {
+  test("EQ spectrum: discard queued frames through quick tap changes on " + (browser ? "browser" : "screen"), () => {
+    rtaReset();
+    ctx.EXTERNAL = browser;
+    try {
+      const pg = eqPage();
+      ctx.DLZMOD_rtaShown(pg, true);
+      const select = (mode, strip, tap) => {
+        ctx.Data.data["dlzmod.spectrum"] = mode;
+        ctx.DLZMOD_rtaSync(pg, strip);
+        if (browser) {
+          ctx.Data.data["dlzmod.rta"] = tap;
+          ctx.DLZMOD_rtaChanged();
+        }
+        assert.strictEqual(ctx.Data.get("dlzmod.rta"), tap);
+      };
+      const delayed = rtaMsg(Array(20).fill(-10)), fresh = rtaMsg(Array(20).fill(-40));
+      select(1, "i.0.", 1);
+      rtaAt(delayed, 1000);
+      select(2, "i.0.", 17);
+      rtaAt(delayed, 1033);
+      rtaAt(fresh, 1066);
+      assert.strictEqual(pg.eq.rtaData, null, "no tail while the new measurement settles");
+      select(1, "i.0.", 1);
+      rtaAt(delayed, 1099);
+      select(2, "i.0.", 17);
+      for (const at of [1132, 1165, 1198, 1231]) {
+        rtaAt(delayed, at);
+        assert.strictEqual(pg.eq.rtaData, null, "the last change restarts the wait");
+        assert.strictEqual(ctx.DLZMOD_rtaState.smooth.levels, null, "no rejected level in the average");
+      }
+      rtaAt(fresh, 1264);
+      assert.ok(ctx.DLZMOD_rtaAnim().target.every((v) => Math.abs(v - 1 / 3) < 1e-9), "fresh -40 dB");
+      select(2, "p.2.", 27);
+      rtaAt(delayed, 2200);
+      assert.strictEqual(pg.eq.rtaData, null, "queued frame delivered after a pause on a strip change");
+      rtaAt(fresh, 2332);
+      assert.ok(pg.eq.rtaData);
+      ctx.DLZMOD_rtaShown(pg, false);
+      ctx.DLZMOD_rtaShown(pg, true);
+      select(2, "p.2.", 27);
+      rtaAt(delayed, 2400);
+      assert.strictEqual(pg.eq.rtaData, null, "closing and reopening also leaves a queue to drain");
+      if (browser) assert.deepStrictEqual(ui.sets, [], "the browser never drives a tap");
+    } finally {
+      ctx.EXTERNAL = false;
+    }
+  });
+}
 test("EQ spectrum: the fill reaches the bottom on its own path, the line is drawn on a fresh one", () => {
   rtaReset();
   const calls = [];

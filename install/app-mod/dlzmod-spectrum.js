@@ -10,7 +10,7 @@
 // pointer handlers wrapped (DLZMOD_rtaHookTouch); anim: the animation (DLZMOD_rtaAnim); smooth: the
 // averaged levels (DLZMOD_rtaSmooth); shape: the EQ's shape and what it was worked out from
 // (DLZMOD_rtaEqShape)
-var DLZMOD_rtaState = { page: null, prefix: "", tap: 0, touchHooked: false, anim: null,
+var DLZMOD_rtaState = { page: null, prefix: "", tap: 0, settleUntil: 0, touchHooked: false, anim: null,
   smooth: { levels: null, code: null, at: 0 },
   shape: { ps: null, n: null, h: null, gainRange: null, shape: null, m: null, weights: null } };
 
@@ -63,10 +63,8 @@ function DLZMOD_rtaShown(page, on) {
   if (page && DLZMOD_rtaState.page !== page) return;
   DLZMOD_rtaState.page = null;
   DLZMOD_rtaState.prefix = "";
-  DLZMOD_rtaState.tap = 0;
-  DLZMOD_rtaState.smooth.levels = null;
   DLZMOD_rtaMeasure(0);
-  DLZMOD_rtaStop(true);
+  DLZMOD_rtaChanged();
 }
 
 // Every touch on the screen (down, move, up: Mackie's Events.eventPointer*, which the screen's touch
@@ -123,18 +121,29 @@ function DLZMOD_rtaChanged() {
   const st = DLZMOD_rtaState;
   const wanted = DLZMOD_rtaSelection(st.prefix);
   const tap = wanted && Data.get("dlzmod.rta") === wanted ? wanted : 0;
-  if (tap === st.tap) return;
+  if (tap === st.tap) return tap;
+  if (st.tap) st.settleUntil = null;
   st.tap = tap;
   st.smooth.levels = null;
   const eq = DLZMOD_rtaAnim().eq;
   DLZMOD_rtaStop(true);
-  if (eq) {
+  if (eq && st.page) {
     try {
       eq.update();
     } catch (e) {
       console.log("dlzmod: clearing EQ spectrum: " + e);
     }
   }
+  return tap;
+}
+
+// VU carries no tap ID. After leaving a tap, start the settling window at the first complete
+// matching message, so a stalled link cannot spend the window before delivering queued frames.
+// 100 ms covers three nominal meter ticks and one smoothing attack. See notes/mod.md for limits.
+function DLZMOD_rtaSettling(now) {
+  const st = DLZMOD_rtaState;
+  if (st.settleUntil === null) st.settleUntil = now + 100;
+  return now < st.settleUntil;
 }
 
 // the EQ switch's top: higher than Mackie's 55 in its box (14..137), to make room for the Spectrum button
@@ -189,12 +198,12 @@ function DLZMOD_rtaVu(t, now) {
     const page = DLZMOD_rtaState.page, s = t && t["dlzmod.rta"];
     if (!page) DLZMOD_rtaMeasure(0);
     if (!page || !page.eq || typeof s !== "string") return;
-    const code = DLZMOD_rtaSelection(DLZMOD_rtaState.prefix);
-    if (!code || Data.get("dlzmod.rta") !== code) return;
+    const code = DLZMOD_rtaChanged();
+    if (!code) return;
     if (typeof now !== "number") now = DLZMOD_rtaNow();
     const raw = Array.from(atob(s), (c) => c.charCodeAt(0) / 240);
     const bands = DLZMOD_rtaFreqs().length;
-    if (raw.length < bands) return;
+    if (raw.length < bands || DLZMOD_rtaSettling(now)) return;
     const levels = DLZMOD_rtaSmooth(raw, code, now);
     const a = DLZMOD_rtaAnim();
     if (a.eq !== page.eq) DLZMOD_rtaStop(true);

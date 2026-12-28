@@ -190,6 +190,18 @@ power-down (`DLZMOD_rtaVu`) [static].
   (`DLZMOD_rtaSelection`) when the EQ page opens or changes strip or mode, and clears it when the
   page closes or the GUI starts. The server accepts it from the screen only. Both the mode and the
   strip must match for a browser to draw the spectrum [static].
+- **Switching taps** [static]: `configureVU` exposes just the 20 meter bytes. The hub forwards them
+  without a tap ID, sequence number or acknowledgement from the DSP. The screen and browser each
+  clear the line and the average when leaving a tap. They discard the first complete message after
+  the requested and screen selections agree again and all messages for the next 100 ms, starting
+  the clock on arrival so a pause before the first message cannot use up the wait. Each change
+  restarts it. This spans three nominal meter ticks and one 100 ms rise time. In a simulated 33 ms
+  replay the first four arrivals were discarded (0, 33, 66 and 99 ms). The first accepted message
+  at 132 ms seeded the average at -40 dBFS despite queued -10 dBFS messages. The 33 ms cadence is
+  a test condition. The transport delay on each model and the browser remains unmeasured. A queue
+  delivering old measurements past the window can still show an old level. Before device acceptance,
+  measure the last stale arrival with distinct signals and repeated quick mode and strip changes,
+  including a busy browser link. Increase the window if the recorded tail reaches it.
 - **Drawing**: every VU message (`parseVuData`, patched) goes to `DLZMOD_rtaVu`: the band bytes
   (Mackie's VU scale, 1/80 per dB) as 128 points over the curve's 20 Hz - 20 kHz, interpolated in dB
   between bands (Catmull-Rom, never beyond the two nearest bands), on a **fixed scale** of its own,

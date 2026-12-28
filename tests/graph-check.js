@@ -90,7 +90,8 @@ function run(file) {
     + "globalThis.cin = createBuffer(['cin0', 'cin1']); globalThis.cout = createBuffer(['cout0', 'cout1', 'cout2', 'cout3']);", ctx);
   vm.runInContext(fs.readFileSync(file, "utf8"), ctx, { filename: file });
   if (!blocks) throw new Error(file + " never calls compileGraph");
-  return { blocks, vus, ctx };
+  // Stock comparisons filter out added bands. Tap placement needs the complete compiled chain.
+  return { blocks, vus, ctx, compiled: blocks };
 }
 
 const stock = run(stockFile), patched = run(patchedFile);
@@ -691,13 +692,15 @@ for (const p of prefixes) {
   check(t.length === metered.size && t.every((x) => metered.has(x.b.p.src)), `tap ${p}: reads the buffer(s) that meter reads`);
   const pre = taps.filter((x) => x.b.p.bypass === `@dlzmod.rta != ${code + 16}`);
   const paired = pre.length === metered.size && new Set(pre.map((x) => x.b.p.src)).size === metered.size
-    && pre.every(({ b, i }) => {
+    && pre.every(({ b }) => {
       const post = t.find((x) => x.b.p.src === b.p.src);
       if (!post || !metered.has(b.p.src) || b.type !== post.b.type || b.p.gain !== post.b.p.gain) return false;
-      const eq = withB4.filter((x) => x.type === "EqBand" && "buffer:" + x.buf === b.p.src
+      const eq = patched.compiled.filter((x) => x.type === "EqBand" && "buffer:" + x.buf === b.p.src
         && JSON.stringify(x.p).includes("@" + p + "eq."));
-      const chain = patched.blocks.slice(i + 1, post.i).filter((x) => "buffer:" + x.buf === b.p.src);
-      return eq.length >= 5 && eq[0] === chain[0] && eq.every((x) => withB4.indexOf(x) < withB4.indexOf(post.b))
+      const start = patched.compiled.indexOf(b), end = patched.compiled.indexOf(post.b);
+      const chain = patched.compiled.slice(start + 1, end).filter((x) => "buffer:" + x.buf === b.p.src);
+      const beforePost = eq.every((x) => chain.includes(x));
+      return eq.length >= 5 && eq[0] === chain[0] && beforePost
         && eq.some((x) => JSON.stringify(x.p).includes("@" + p + "eq.hp."));
     });
   check(paired, `tap ${p}: same sources and gain before the HPF and every EQ band, post after all of them`);
