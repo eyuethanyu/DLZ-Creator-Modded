@@ -439,6 +439,11 @@ test("EQ spectrum (#131): the channel it measures only from the mixer's screen",
   assert.ok(!keyOk("dlzmod.rta", 3, {}), "from another device");
   assert.ok(keyOk("dlzmod.rta", 3, SCREEN) && keyOk("dlzmod.rta", 0, SCREEN), "from the screen");
   assert.ok(keyOk("dlzmod.rtaX", 1, PAIRED), "only that key");
+  for (const mode of [0, 1, 2]) {
+    assert.ok(keyOk("dlzmod.spectrum", mode, PAIRED), "a paired browser can change the preference");
+    assert.ok(keyOk("dlzmod.spectrum", mode, SCREEN), "the screen can change the preference");
+  }
+  assert.ok(!keyOk("dlzmod.rta", 24, PAIRED) && keyOk("dlzmod.rta", 24, SCREEN), "pre-EQ master belongs to the screen");
 });
 test("files: a paired device changes nothing outside those folders, and no sample paths or formatting", () => {
   for (const p of ["sd:/notes.txt", "sd:/DLZ_Creator_XS_Recordings", "sd:/DLZ_Creator_XS_Recordings/", "sd:/",

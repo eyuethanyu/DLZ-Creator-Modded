@@ -6,11 +6,11 @@
 
 // The sound behind the EQ curve. The channel whose EQ page the mixer's screen shows (hub key
 // dlzmod.rta, the codes in DLZMOD_rtaTap's callers; 0 = no EQ page open) is mixed into one mono
-// buffer of the mod's own, right after its EQ (where Mackie's "dynin" meter sits); at the end of
+// buffer of the mod's own, before or after its complete EQ; at the end of
 // the graph one band-pass (DLZMOD_rtaAnalyser) and one meter per half octave report it as the VU group
 // "dlzmod.rta". The taps only read the channel's buffer and write the mod's own, each in a nested
 // list (flattenGraph keeps the current buffer of the list around it), so Mackie's audio path stays
-// as it is. With no EQ page open the taps and the band-passes are bypassed.
+// as it is. With Spectrum off or no EQ page open the taps and the band-passes are bypassed.
 
 // the bands' centres in Hz; app-mod/dlzmod.js has the same list (DLZMOD_rtaFreqs)
 function DLZMOD_rtaFreqs() {
@@ -39,16 +39,50 @@ function DLZMOD_rtaMeters() {
   return stringRange(DLZMOD_rtaFreqs().length, 'dlzmodRta#')
 }
 
-// the tap after a channel's EQ: code = the channel's dlzmod.rta value, bufs = its buffer(s) there;
-// a stereo channel goes in at -6 dB per side. A list of its own, put into Mackie's list as one entry.
+// The post tap sits after the dynamics input meter. Pair each side with its pre tap at graph
+// construction time, before compileGraph. Only the hub code changes at run time.
 function DLZMOD_rtaTap(code, bufs) {
-  return bufs.map(b => ({
-    type: 'GainWithLinMixTo',
-    src: b,
-    gain: bufs.length > 1 ? -6 : 0,
-    bypass: `@dlzmod.rta != ${code}`,
-    dest: DLZMOD_rtaBuf(),
-  }))
+  if (!globalThis.DLZMOD_rtaPairs) globalThis.DLZMOD_rtaPairs = new Map()
+  return bufs.map(src => {
+    const post = {
+      type: 'GainWithLinMixTo',
+      src,
+      gain: bufs.length > 1 ? -6 : 0,
+      bypass: `@dlzmod.rta != ${code}`,
+      dest: DLZMOD_rtaBuf(),
+    }
+    globalThis.DLZMOD_rtaPairs.set(post, {...post, bypass: `@dlzmod.rta != ${code + 16}`})
+    return post
+  })
+}
+
+// Follow flattenGraph's buffer scope. Only a buffer read by a post tap gets a pre tap, so the
+// master's extra mix-minus EQs never feed the analyser. The first EQ block includes the HPF
+// wherever it occurs in the chain. A nested list leaves the surrounding current buffer alone.
+function DLZMOD_rtaPre(graph) {
+  const pairs = globalThis.DLZMOD_rtaPairs
+  const sources = new Set([...pairs.keys()].map(tap => tap.src))
+  const first = new Map()
+  function visit(list, current) {
+    list.forEach((item, i) => {
+      if (Array.isArray(item)) return visit(item, current)
+      if (!item.type || sources.has(item)) {
+        current = item
+        return
+      }
+      if (item.type === 'EqBand' && String(item.freq).includes('.eq.')) {
+        const buf = item.buf || current
+        if (sources.has(buf) && !first.has(buf)) first.set(buf, {list, i})
+      }
+      const pre = pairs.get(item)
+      if (!pre) return
+      const at = first.get(item.src)
+      if (at) at.list[at.i] = [pre, at.list[at.i]]
+      first.delete(item.src)
+    })
+  }
+  visit(graph, null)
+  pairs.clear()
 }
 
 // per band a half octave wide band-pass and a meter, each on a copy of the tapped buffer. The band-pass

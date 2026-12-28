@@ -2,6 +2,7 @@
 
 ## v0.10.0
 
+- (DLZ FEATURE) Add Off, Pre-EQ and Post-EQ modes to the EQ spectrum analyzer
 - (DLZ FEATURE) Ten-band headphone EQ and four saved profiles per jack
 
 ## v0.9.1

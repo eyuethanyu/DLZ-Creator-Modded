@@ -1643,7 +1643,7 @@ GRAPH_SPECTRUM_PATCHES = [
         # after everything of Mackie's, right before the file compiles its graph
         "eq spectrum: the analyser",
         "\ncompileGraph(graph)\n",
-        "\ngraph.push(DLZMOD_rtaAnalyser())\n\ncompileGraph(graph)\n",
+        "\nDLZMOD_rtaPre(graph)\ngraph.push(DLZMOD_rtaAnalyser())\n\ncompileGraph(graph)\n",
     ),
     (
         # the media player's and NDI's buffers copied at the end of each cycle, for a strip that
