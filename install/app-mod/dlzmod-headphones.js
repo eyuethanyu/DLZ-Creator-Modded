@@ -44,13 +44,26 @@ function DLZMOD_hpRead(jack, slot = "live") {
   return fallback;
 }
 
+// Only the graph that matched every jack advertises this VU group. A missing group or
+// a stale connection must not leave a usable-looking Apply button for a skipped chain.
+var DLZMOD_hpSeen;
+function DLZMOD_hpVu(t, now = Date.now()) {
+  if (t && typeof t["dlzmod.hp"] === "string" && t["dlzmod.hp"]) DLZMOD_hpSeen = now;
+}
+
+function DLZMOD_hpReady(now = Date.now()) {
+  if (Number.isFinite(DLZMOD_hpSeen) && now >= DLZMOD_hpSeen && now - DLZMOD_hpSeen < 3000) return true;
+  showToast("Headphone EQ unavailable. Check the audio graph and connection.");
+  return false;
+}
+
 // Split the Hear Solo row between its switch and this entry. The page sets its prefix
 // on selection, including when a browser changes headphone without closing PageAux.
 function DLZMOD_hpButton(page, x) {
   return new E1Button(page, {
     anchors: [x, DLZMOD_hpSoloY()], size: [44, 44], text: "EQ", jack: 0,
     textStyle: { font: Font.font(500, "13pt") },
-    onPress: () => DLZMOD_hpOpen(page.dlzmodEq.jack),
+    onPress: () => DLZMOD_hpReady() && DLZMOD_hpOpen(page.dlzmodEq.jack),
   });
 }
 
@@ -81,6 +94,7 @@ function DLZMOD_hpOpen(jack, draft = DLZMOD_hpRead(jack), slot = 1, band = 0) {
     refresh: function () { if (!this.leaving) DLZMOD_hpRefresh(this); },
     edit: function (index, min, max) { DLZMOD_hpEdit(this, index, min, max); },
     applyCurve: function () {
+      if (!DLZMOD_hpReady()) return;
       $NET.cmd("DLZMOD_HP_EQ", { jack, values: draft.slice() });
       this.close();
     },

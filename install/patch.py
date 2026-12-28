@@ -540,7 +540,7 @@ APP_PATCHES = [
         # with every VU message
         "eq spectrum, limiter: their levels",
         "function parseVuData(t){function e(e,i){",
-        "function parseVuData(t){DLZMOD_rtaVu(t);DLZMOD_limVu(t);function e(e,i){",
+        "function parseVuData(t){DLZMOD_rtaVu(t);DLZMOD_limVu(t);DLZMOD_hpVu(t);function e(e,i){",
     ),
     (
         # the master's gate (Mackie's own, hidden for the master): Strip.haveGate
@@ -1589,7 +1589,7 @@ GRAPH_SPECTRUM_PATCHES = [
     (
         "eq spectrum, limiter: their meters as the VU groups dlzmod.rta and dlzmod.lim",
         "configureVU({\n",
-        "configureVU({\n    'dlzmod.rta': DLZMOD_rtaMeters(),\n    'dlzmod.lim': DLZMOD_limMeters(),\n",
+        "configureVU({\n    'dlzmod.rta': DLZMOD_rtaMeters(),\n    'dlzmod.lim': DLZMOD_limMeters(),\n    ...DLZMOD_hpStatus(),\n",
     ),
     (
         # the master's gate: Mackie's own block, commented out in the graph (its keys m.gate.*

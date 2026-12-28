@@ -35,6 +35,13 @@ test("headphones: open the page's jack, ten selectable bands, a staged recall, r
     const page = {};
     page.dlzmodEq = ctx.DLZMOD_hpButton(page, 815);
     page.dlzmodEq.jack = 3;
+    ctx.DLZMOD_hpSeen = 0;
+    page.dlzmodEq.onPress();
+    assert.strictEqual(ui.windows.length, 0);
+    assert.match(ui.toasts.at(-1), /unavailable/);
+    ctx.DLZMOD_hpVu({ "dlzmod.hp": "AA==" }, 100);
+    assert.strictEqual(ctx.DLZMOD_hpReady(3100), false);
+    ctx.DLZMOD_hpVu({ "dlzmod.hp": "AA==" });
     page.dlzmodEq.onPress();
     const p = ui.windows.at(-1);
     assert.strictEqual(p.jack, 3);
@@ -61,6 +68,10 @@ test("headphones: open the page's jack, ten selectable bands, a staged recall, r
     assert.deepStrictEqual(plain(p.draft), curve);
     assert.ok(p.warning.includes("clip"));
     assert.strictEqual(ui.cmds.length, 0, "recall is staged");
+    ctx.DLZMOD_hpSeen = 0;
+    press("Apply");
+    assert.strictEqual(ui.cmds.length, 0, "the graph cannot be confirmed during a disconnect");
+    ctx.DLZMOD_hpVu({ "dlzmod.hp": "AA==" });
     press("Apply");
     assert.deepStrictEqual(ui.cmds, [["DLZMOD_HP_EQ", { jack: 3, values: curve }]]);
   });
@@ -93,6 +104,7 @@ test("headphones: both models add a linked chain per side only at the physical o
     }
     if (jack !== 1 && jack !== 3) continue;
     const chains = g.DLZMOD_hpFinish(graph, outs);
+    assert.deepStrictEqual(plain(g.DLZMOD_hpStatus()), { "dlzmod.hp": ["dlzmodLimIn"] });
     assert.strictEqual(chains.length, 2 * (jack + 1));
     chains.forEach((chain, side) => {
       const j = side >> 1;
@@ -107,6 +119,7 @@ test("headphones: both models add a linked chain per side only at the physical o
   const wrong = outs.slice();
   wrong[0] = { id: "usb" };
   assert.strictEqual(g.DLZMOD_hpFinish(graph, wrong).length, 0);
+  assert.deepStrictEqual(plain(g.DLZMOD_hpStatus()), {});
   const v = flat.slice();
   v[0] = 1;
   v[1] = -5;
@@ -118,4 +131,53 @@ test("headphones: both models add a linked chain per side only at the physical o
   const raw = JSON.stringify(v);
   assert.deepStrictEqual(v.map((value, n) => g.DLZMOD_hpValue(raw, 1, n)), v);
   assert.deepStrictEqual([-91, -30, 1, NaN, -90].map((x) => g.DLZMOD_hpFade(x)), [0, -30, 0, 0, -90]);
+});
+
+// A host routing fixture, not a DSP measurement. At a peak's centre its stated dB is the
+// response. Keep one peak active per linked pair, model each incoming sample as a level,
+// and run the generated parameter expressions on the real, nested output lists.
+test("headphones: follow, pre/post, solo, mute, intercom and setup tone feed just the selected jack's chain", () => {
+  const g = vm.createContext({ T_PEAK: 0 });
+  vm.runInContext(fs.readFileSync(path.join(APP_DIR, "..", "graph-mod", "dlzmod-graph.js"), "utf8"), g);
+  const outs = Array.from({ length: 32 }, (_, id) => ({ id }));
+  const graph = [], state = {};
+  const input = [0.1, 0.15, 0.2, 0.25, 0.3, 0.35, 0.4, 0.45];
+  const digital = {}, peak = plain(ctx.DLZMOD_hpFlat());
+  Object.assign(peak, { 0: 1, 1: -3, 2: 1000, 3: -6 });
+  for (let i = 0; i < 8; i++) {
+    const jack = i >> 1, side = i % 2;
+    graph.push([outs[8 * jack + 4 * side], { type: "CopyFrom", src: "@a." + jack + ".dlzmodSolo" },
+      { type: "CopyTo", dest: "usb" + i }, { type: "CopyTo", dest: "ndi" + i }, { type: "CopyTo", dest: "record" + i }]);
+    state["dlzmod.hp." + jack + ".live"] = jack === 2 ? JSON.stringify(peak) : "";
+    state["dlzmod.hp." + jack + ".fade"] = 0;
+  }
+  const chains = g.DLZMOD_hpFinish(graph, outs);
+  const resolve = (expr) => vm.runInContext(expr.replace(/@([a-z0-9.]+)/g, (_, k) => JSON.stringify(state[k])), g);
+  const level = (chain, signal) => {
+    let db = 0;
+    for (const b of chain.slice(1)) {
+      if (b.type === "EqBand" && resolve(b.bypass)) continue;
+      if (b.type === "EqBand") assert.strictEqual(resolve(b.freq), 1000);
+      db += resolve(b.gain);
+    }
+    return signal * (10 ** (db / 20));
+  };
+  const routes = { master: 1, pre: 0.75, post: 0.55, intercom: 0.3, setup: 0.25 };
+  for (const [mix, amount] of Object.entries(routes)) {
+    for (const [solo, mute] of [[false, false], [true, false], [false, true], [true, true]]) {
+      const select = (i) => mute ? 0 : input[i] * (solo ? 0.45 : amount);
+      const main = input.slice(0, 2), before = input.map((_, i) => select(i));
+      for (const [i, branch] of graph.entries()) {
+        branch[0].level = before[i];
+        for (const tap of branch.slice(2)) digital[tap.dest] = before[i];
+      }
+      for (const chain of chains) chain[0].level = level(chain, chain[0].level);
+      for (const [i, branch] of graph.entries()) {
+        const expected = before[i] * (i >> 1 === 2 ? 10 ** (-9 / 20) : 1);
+        assert.ok(Math.abs(branch[0].level - expected) < 1e-9, mix + " side " + i);
+        for (const tap of branch.slice(2)) assert.strictEqual(digital[tap.dest], before[i]);
+      }
+      assert.deepStrictEqual(main, [0.1, 0.15]);
+    }
+  }
 });

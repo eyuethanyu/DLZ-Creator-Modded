@@ -751,6 +751,8 @@ const rest = Object.assign({}, patched.vus);
 delete rest["dlzmod.rta"];
 delete rest["smp.gain"];
 delete rest["dlzmod.lim"];
+check(JSON.stringify(rest["dlzmod.hp"]) === JSON.stringify(["dlzmodLimIn"]), "matched headphone output EQ advertised");
+delete rest["dlzmod.hp"];
 check(JSON.stringify(rest) === JSON.stringify(stock.vus), `Mackie's ${Object.keys(stock.vus).length} VU groups as they were`);
 
 checkB4();

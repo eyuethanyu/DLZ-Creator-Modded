@@ -307,6 +307,10 @@ follow the mixer across restarts. Snapshot recall skips this namespace. A transi
 the jack's final gain down, swaps all parameters at −90 dB, holds for 45 ms and steps back up.
 The server owns this sequence, which still finishes if a browser leaves. A later Apply during
 the change waits for the current ramp. The hub clears an interrupted fade at startup.
+A settings import checks each named slot
+and active profile, skips invalid entries, and sends valid changes through the same jack ramp.
+The hub holds a state save until the final gain returns to 0 dB. A backup restores the listener
+profiles, while a mix snapshot leaves them alone.
 
 [static] When its destination check passes, the graph adds correction on the headphone DAC pairs
 only, after all stock graph operations and before the separate spectrum analyser.
@@ -321,7 +325,11 @@ has no binding here. Correction also applies to setup audio already in the physi
 [guess] Confirm against both stock graphs before use. The XS destination order comes from the
 [mixer graph map](components/mixergraph.md). The additional full-size slots 16/20 and 24/28 are
 inferred. `DLZMOD_hpFinish` requires the expected Hear Solo destinations or skips the correction.
-`tests/graph-check.js` checks the match and the final block order. Verify UI fit, persistence,
+A graph with the chain sends the extra VU group `dlzmod.hp`. Without a recent group the
+editor reports that EQ is unavailable on open or Apply. `tests/graph-check.js` checks the
+match and the final block order. Confirm on both authorized bundles that `configureVU` runs
+after the output list is complete, that sharing the limiter input meter works, and that both
+the mixer screen and a paired browser receive this group even during silence. Verify UI fit, persistence,
 profile switching and gain measurements separately. Recheck the order of master-follow,
 pre/post, solo, mute, intercom and setup tone on both models with simultaneous USB sends.
 Confirm that correction reaches every physical jack and stays out of every digital tap.

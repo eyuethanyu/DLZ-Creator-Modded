@@ -87,3 +87,60 @@ test("headphones: reject incomplete, nonnumeric and out of range curves, bad slo
   ctx.DLZMOD_hpChange({ jack: 1, values: v }, () => "bad", (k, x) => changes.push([k, x]), false);
   assert.deepStrictEqual(changes, [["dlzmod.hp.1.live", JSON.stringify(v)]]);
 });
+
+test("headphones: a settings import validates slots and live curves before touching an attenuated jack", async () => {
+  const k = "dlzmod.hp.0.", liveKey = k + "live", fade = k + "fade";
+  const active = [1, -30, ...Array(10).fill([1000, 0, 1]).flat()];
+  const now = { [liveKey]: JSON.stringify(active), [fade]: 0, [k + "1"]: JSON.stringify(["Original", active]) };
+  const wanted = active.slice();
+  wanted[3] = 6;
+  const raw = JSON.stringify(wanted), slot = JSON.stringify(["Stage", wanted]);
+  const bad = ["{", "[1]", JSON.stringify([1, 25, ...active.slice(2)]), JSON.stringify([1, 0, ...active.slice(2, -1)])];
+  for (const v of bad) {
+    const r = ctx.DLZMOD_settingsMerge(now, { [liveKey]: v, [fade]: -90, [k + "1"]: v });
+    assert.deepStrictEqual(JSON.parse(JSON.stringify(r.state)), now);
+  }
+  const badSlot = JSON.stringify(["bad\nname", active]);
+  assert.strictEqual(ctx.DLZMOD_hpSetting(k + "1", badSlot), false);
+  const live = { state: () => now, seed: () => {}, pad: () => {} };
+  const writes = [], timers = [];
+  const set = (key, val) => { writes.push([key, val]); now[key] = val; };
+  await ctx.DLZMOD_settingsApply(live, { [liveKey]: "{", [fade]: 0 }, set);
+  assert.deepStrictEqual(writes, []);
+  const merged = ctx.DLZMOD_settingsMerge(now, { [liveKey]: raw, [k + "1"]: slot });
+  const done = ctx.DLZMOD_settingsApply(live, merged.state, set, (fn) => timers.push(fn));
+  assert.strictEqual(now[liveKey], JSON.stringify(active));
+  assert.ok(now[fade] < 0);
+  while (timers.length) timers.shift()();
+  await done;
+  assert.strictEqual(now[k + "1"], slot);
+  assert.strictEqual(now[liveKey], raw);
+  assert.strictEqual(now[fade], 0);
+  const i = writes.findIndex(([key]) => key === liveKey);
+  assert.deepStrictEqual(writes[i - 1], [fade, -90]);
+});
+
+test("headphones: settings import after Apply finishes last, save waits for the jack to come back", async () => {
+  const pk = "dlzmod.hp.0.", liveKey = pk + "live";
+  const old = [1, -30, ...Array(10).fill([1000, 0, 1]).flat()];
+  const curve = old.slice(), imported = old.slice();
+  curve[1] = -15;
+  imported[1] = 0;
+  imported[2] = 1500;
+  const state = { [liveKey]: JSON.stringify(old), [pk + "fade"]: 0 }, timers = [], saved = [];
+  const read = (k) => state[k], write = (k, v) => { state[k] = v; }, later = (fn) => timers.push(fn);
+  const io = { state: () => state, seed: () => {}, pad: () => {}, save: () => saved.push({ ...state }) };
+  ctx.DLZMOD_hpChange({ jack: 0, values: curve }, read, write, false, later);
+  assert.strictEqual(ctx.DLZMOD_hpBusy(), true);
+  assert.strictEqual(await ctx.DLZMOD_save(false, {}), false);
+  const loading = ctx.DLZMOD_settingsApplySaved(io, { [liveKey]: JSON.stringify(imported) }, write, later);
+  assert.strictEqual(ctx.DLZMOD_settingsState.setting, true);
+  ctx.DLZMOD_hpChange({ jack: 0, values: curve }, read, write, false, later);
+  assert.deepStrictEqual(saved, []);
+  while (timers.length) timers.shift()();
+  await loading;
+  assert.deepStrictEqual(saved, [{ [liveKey]: JSON.stringify(imported), [pk + "fade"]: 0 }]);
+  assert.strictEqual(timers.length, 0);
+  assert.strictEqual(ctx.DLZMOD_hpBusy(), false);
+  assert.strictEqual(ctx.DLZMOD_settingsState.setting, false);
+});

@@ -41,10 +41,29 @@ function DLZMOD_hpValid(v) {
   return true;
 }
 
+function DLZMOD_hpName(name) {
+  return typeof name === "string" && name.trim() && name.length <= 18 &&
+    !Array.from(name).some((c) => c.charCodeAt(0) < 32);
+}
+
+// Settings imports reach the state without a screen command. Reject bad curves in full,
+// including a damaged profile under a valid name. Empty keys explicitly clear a slot.
+function DLZMOD_hpSetting(key, raw) {
+  const m = /^dlzmod\.hp\.[0-3]\.(live|[1-4])$/.exec(key);
+  if (!m || typeof raw !== "string" || raw.length > 1024) return false;
+  if (!raw) return true;
+  try {
+    const v = JSON.parse(raw);
+    if (m[1] === "live") return DLZMOD_hpValid(v);
+    return Array.isArray(v) && v.length === 2 && DLZMOD_hpName(v[0]) && DLZMOD_hpValid(v[1]);
+  } catch (e) {
+    return false;   // keep the listener's current settings
+  }
+}
+
 function DLZMOD_hpSlot(args, base, set) {
   if (!Number.isInteger(args.slot) || args.slot < 1 || args.slot > 4) return;
-  if (typeof args.name !== "string" || !args.name.trim() || args.name.length > 18) return;
-  if (Array.from(args.name).some((c) => c.charCodeAt(0) < 32)) return;
+  if (!DLZMOD_hpName(args.name)) return;
   set(base + args.slot, JSON.stringify([args.name.trim(), args.values]));
 }
 
@@ -52,23 +71,48 @@ function DLZMOD_hpSlot(args, base, set) {
 function DLZMOD_hpChange(args, get = globalThis.getDataKey, set = globalThis.setDataKey,
   lite = globalThis.isDLZLite, later = setTimeout) {
   if (!args || !Number.isInteger(args.jack) || args.jack < 0 || args.jack >= (lite ? 2 : 4)) return;
+  if (DLZMOD_settingsState && DLZMOD_settingsState.setting) return;
   if (!DLZMOD_hpValid(args.values)) return;
   const base = "dlzmod.hp." + args.jack + ".";
   if (args.slot !== undefined) return DLZMOD_hpSlot(args, base, set);
-  DLZMOD_hpQueue(base, args.values, get, set, later);
+  DLZMOD_hpQueue(base, JSON.stringify(args.values), get, set, later);
 }
 
-function DLZMOD_hpQueue(base, values, get, set, later) {
-  const target = JSON.stringify(values);
+function DLZMOD_hpBusy() {
+  return !!DLZMOD_hpJobs && Object.keys(DLZMOD_hpJobs).length > 0;
+}
+
+// A settings load holds off new edits. For each jack an older ramp must also finish before
+// reporting success. Even an explicit return to the current curve supersedes a pending Apply.
+async function DLZMOD_hpRestore(live, state, set, later = setTimeout) {
+  const wait = [];
+  const get = (key) => live.state()[key];
+  for (const [k, value] of Object.entries(state)) {
+    if (!k.startsWith("dlzmod.hp.") || !DLZMOD_hpSetting(k, value)) continue;
+    if (k.endsWith(".live")) {
+      const done = DLZMOD_hpQueue(k.slice(0, -4), value, get, set, later);
+      if (done) wait.push(done);
+    } else if (value !== get(k)) set(k, value);
+  }
+  const ok = await Promise.all(wait);
+  if (ok.includes(false)) throw new Error("headphone EQ change failed");
+}
+
+function DLZMOD_hpQueue(base, target, get, set, later) {
   const jobs = DLZMOD_hpJobs || (DLZMOD_hpJobs = {});
   if (jobs[base]) {
     jobs[base].next = target;
-    return;
+    return jobs[base].done;
   }
   if (get(base + "live") === target) return;
-  if (!values[0] && !DLZMOD_hpOn(get(base + "live"))) return set(base + "live", target);
-  jobs[base] = {};
+  if (!DLZMOD_hpOn(target) && !DLZMOD_hpOn(get(base + "live"))) {
+    set(base + "live", target);
+    return;
+  }
+  const job = jobs[base] = {};
+  job.done = new Promise((resolve) => { job.finish = resolve; });
   DLZMOD_hpRamp(base, target, set, later);
+  return job.done;
 }
 
 function DLZMOD_hpOn(raw) {
@@ -84,20 +128,25 @@ function DLZMOD_hpOn(raw) {
 // Every step runs on the hub timer, outside the audio callback.
 function DLZMOD_hpRamp(base, target, set, later) {
   const steps = [-2, -5, -10, -18, -32, -60, -90, target, -60, -32, -18, -10, -5, -2, 0];
+  const job = DLZMOD_hpJobs[base];
   function advance() {
     const value = steps.shift();
     try {
       set(base + (typeof value === "string" ? "live" : "fade"), value);
       if (steps.length) later(advance, typeof value === "string" ? 45 : 8);
       else {
-        const next = DLZMOD_hpJobs[base].next;
-        if (next && next !== target) {
-          DLZMOD_hpJobs[base] = {};
+        const next = job.next;
+        if (next !== undefined && next !== target) {
+          delete job.next;
           DLZMOD_hpRamp(base, next, set, later);
-        } else delete DLZMOD_hpJobs[base];
+        } else {
+          delete DLZMOD_hpJobs[base];
+          job.finish(true);
+        }
       }
     } catch (e) {
       delete DLZMOD_hpJobs[base];
+      job.finish(false);
       console.error("dlzmod: headphone change:", e.message);
       try {
         set(base + "fade", 0);

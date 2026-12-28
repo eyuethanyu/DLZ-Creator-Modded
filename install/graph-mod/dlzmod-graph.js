@@ -520,6 +520,7 @@ function DLZMOD_limiter(outs) {
 // pairs, the full-size four (its master is on cout). Require an exact match on both sides so a
 // graph revision cannot send the filters to a shared work buffer or a digital output.
 function DLZMOD_hpFinish(list, outs) {
+  globalThis.DLZMOD_hpMapped = false
   if (!Array.isArray(outs)) return []
   const found = []
   function visit(items, current) {
@@ -540,7 +541,14 @@ function DLZMOD_hpFinish(list, outs) {
     if (jack !== Math.floor(n / 2) || !output || output !== outs[8 * jack + 4 * (n % 2)]) return []
     result.push(DLZMOD_hpChain(output, jack))
   }
+  globalThis.DLZMOD_hpMapped = true
   return result
+}
+
+// Hand the screen a positive indication that this graph really installed the correction.
+// Reuse an existing meter. Sending an extra VU group costs no extra block or audio tap.
+function DLZMOD_hpStatus() {
+  return globalThis.DLZMOD_hpMapped ? {'dlzmod.hp': ['dlzmodLimIn']} : {}
 }
 
 // The whole graph has already made the USB, NDI and recording copies. Only this side's

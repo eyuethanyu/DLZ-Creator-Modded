@@ -58,6 +58,7 @@ function DLZMOD_settingsSane(key, value) {
 // stock itself mixes under one key: a switch as true/false or 1/0, a value this mixer has not set yet
 // (null), and a channel's icon ("" and 0 are both the default one, else the glyph)
 function DLZMOD_settingsFits(key, have, value) {
+  if (key.startsWith("dlzmod.hp.")) return DLZMOD_hpSetting(key, value);
   if (!DLZMOD_settingsSane(key, value)) return false;
   const a = DLZMOD_settingsType(have), b = DLZMOD_settingsType(value);
   if (a === b) return true;
@@ -654,11 +655,12 @@ function DLZMOD_settingsKeep(p, state, bootId) {
 
 // value by value as a snapshot is loaded (stock's setDataKey: the screen, dspserver, faderlink and the
 // saved state all get it), only what differs from now. The pads last. Returns how many differ
-async function DLZMOD_settingsApply(live, state, set = globalThis.setDataKey) {
+async function DLZMOD_settingsApply(live, state, set = globalThis.setDataKey, later = setTimeout) {
   const now = live.state();
   const differ = Object.keys(state).filter((k) => JSON.stringify(state[k]) !== JSON.stringify(now[k]));
   const padOf = (k) => (/^B\.\d+\.\d+\./.exec(k) || [""])[0];
-  for (const k of differ) if (!padOf(k)) set(k, state[k]);
+  await DLZMOD_hpRestore(live, state, set, later);
+  for (const k of differ) if (!padOf(k) && !k.startsWith("dlzmod.hp.")) set(k, state[k]);
   // as stock sets it for a screen's change of One Tap
   if (differ.includes("settings.rec.onetap") && !now.hw_amix) set("hw_rec_ban", state["settings.rec.onetap"]);
   // the mute buttons' memory and what a pad holds (a fade, an intercom), as at a start and a factory reset
@@ -727,11 +729,11 @@ function DLZMOD_settingsLinkLevels(state, lite = globalThis.isDLZLite) {
 }
 
 // the values set with the state save held, then saved at once: "loaded" on the screen means on the card
-async function DLZMOD_settingsApplySaved(live, state, set) {
+async function DLZMOD_settingsApplySaved(live, state, set, later = setTimeout) {
   let n;
   DLZMOD_settingsState.setting = true;
   try {
-    n = await DLZMOD_settingsApply(live, state, set);
+    n = await DLZMOD_settingsApply(live, state, set, later);
   } finally {
     DLZMOD_settingsState.setting = false;
   }
