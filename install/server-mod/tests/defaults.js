@@ -4,6 +4,8 @@ const { test, ctx } = require("./harness");
 
 test("EQ: a snapshot leaves missing bands flat per channel", () => {
   const snap = { "i.0.eq.b1.gain": 2, "m.eq.b1.gain": 1, "s.eq.b1.gain": 0, "s.eq.b4.gain": 6, "i.0.mix": 1, "x.eq.b1.gain": 3 };
+  snap["s.eq.b4.freq"] = 200;
+  snap["s.eq.b4.q"] = 1;
   ctx.DLZMOD_snapEq(snap);
   assert.strictEqual(snap["i.0.eq.b4.gain"], 0);
   assert.strictEqual(snap["m.eq.b4.gain"], 0);
@@ -11,8 +13,10 @@ test("EQ: a snapshot leaves missing bands flat per channel", () => {
   for (const channel of ["i.0", "m", "s"]) {
     for (let n = 5; n <= 10; n++) assert.strictEqual(snap[channel + ".eq.b" + n + ".gain"], 0);
   }
-  assert.strictEqual(Object.keys(snap).length, 26, "nothing else is added");
+  assert.strictEqual(Object.keys(snap).length, 28, "nothing else is added");
   snap["s.eq.b10.gain"] = 3;
+  snap["s.eq.b10.freq"] = 1000;
+  snap["s.eq.b10.q"] = 1;
   snap["m.eq.b5.gain"] = NaN;
   snap["m.eq.b10.freq"] = "bad";
   snap["m.eq.b10.gain"] = -3;
@@ -24,6 +28,21 @@ test("EQ: a snapshot leaves missing bands flat per channel", () => {
   const saved = JSON.parse(JSON.stringify(snap));
   ctx.DLZMOD_snapEq(saved);
   assert.deepStrictEqual(saved, snap, "ten-band snapshot round trip");
+});
+
+test("EQ: snapshots reject a whole new filter when one control is missing or past its stop", () => {
+  function load(gain, freq, q) {
+    const s = { "m.eq.b10.gain": gain };
+    if (freq !== undefined) s["m.eq.b10.freq"] = freq;
+    if (q !== undefined) s["m.eq.b10.q"] = q;
+    ctx.DLZMOD_snapEq(s);
+    return s["m.eq.b10.gain"];
+  }
+  assert.strictEqual(load(-15, 20, 0.1), -15);
+  assert.strictEqual(load(15, 20000, 15), 15);
+  for (const gain of [-15.01, 15.01, 900]) assert.strictEqual(load(gain, 200, 1), 0);
+  for (const hz of [19.99, 20000.01, 1000000, undefined]) assert.strictEqual(load(3, hz, 1), 0);
+  for (const q of [0.099, 15.01, 999999, undefined]) assert.strictEqual(load(3, 200, q), 0);
 });
 
 test("headphones: a snapshot without Hear Solo means stock's solo, on headphone 1 only (#60)", () => {

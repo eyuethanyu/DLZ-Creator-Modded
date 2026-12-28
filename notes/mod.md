@@ -247,6 +247,14 @@ it set; the first VU message on the screen with no EQ page open clears it (`DLZM
 - **Saved mixes** [static]: all three defaults tables add the same flat bell filters, preserving
   the first four frequencies. The screen's Reset covers all ten. A preset or snapshot with three or
   four bands flattens the missing gains on that strip. Other strips keep their settings.
+- **Recall limits** [static]: frequencies from 20 to 20,000 Hz, gains from -15 to +15 dB and Q
+  from 0.1 to 15, inclusive ([DLZ Creator manual, p. 43](https://mackie.com/img/file_resources/DLZ%20CREATOR%20OM.pdf#page=43)).
+  A partial or invalid filter on bands 4-10 is recalled flat. Settings imports check the complete
+  filter before overlaying it on the current mix, so a rejected gain cannot retain the live boost.
+- **Full-size selector feedback** [static]: the hub checks a turn against the last raw value and
+  the centres recently sent back to faderlink. The first position a whole number of steps away gives
+  the direction. At the stops, the clamped value gives it. Host tests replay fast reversals and echoes.
+
 - **Pending on both models**: check two-digit keys in the patched widget, EQ and channel preset
   export, snapshot recall, restart, curve and touch in the sandbox and on the mixer. On the full-size,
   turn from 1 through 10 and back slowly and rapidly. Check frequency, gain and Q on 1, 4, 5, 9 and

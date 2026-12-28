@@ -11,7 +11,8 @@ test("EQ: missing bands are flat in both forms, on Data.apply's dB scale", () =>
   const eq = { "b1.gain": 2 };
   assert.deepStrictEqual({ ...old(eq) }, { ...eq, ...flat });
   assert.deepStrictEqual({ ...eq }, { "b1.gain": 2 }, "the saved preset stays as it is");
-  const channel = old({ "eq.b1.gain": 2, "eq.b4.gain": -3, "eq.b5.gain": null, "eq.b10.gain": "oops" });
+  const channel = old({ "eq.b1.gain": 2, "eq.b4.gain": -3, "eq.b4.freq": 10000, "eq.b4.q": 1,
+    "eq.b5.gain": null, "eq.b10.gain": "oops" });
   assert.strictEqual(channel["eq.b4.gain"], -3);
   for (let n = 5; n <= 10; n++) assert.strictEqual(channel["eq.b" + n + ".gain"], 0);
   const broken = old({ "b1.gain": 0, "b9.gain": 4, "b9.q": -0.1, "b10.gain": 2, "b10.freq": null });
@@ -24,8 +25,30 @@ test("EQ: missing bands are flat in both forms, on Data.apply's dB scale", () =>
   Data.apply("i.0.eq.", eq, [], 0);
   assert.strictEqual(ui.applied.pop()[1], eq, "raw 0-1 values: no dB value goes in");
   const ten = Object.fromEntries(Array.from({ length: 10 }, (_, i) => ["b" + (i + 1) + ".gain", i - 5]));
+  for (let i = 1; i <= 10; i++) {
+    ten["b" + i + ".freq"] = i * 200;
+    ten["b" + i + ".q"] = i;
+  }
   Data.apply("m.eq.", JSON.parse(JSON.stringify(ten)));
   assert.deepStrictEqual({ ...ui.applied.pop()[1] }, ten);
+});
+
+test("EQ: only complete filters within the stock control ranges can change a preset's response", () => {
+  for (const prefix of ["", "eq."]) {
+    const recall = (gain, freq, q) => {
+      const v = { [prefix + "b1.gain"]: 2, [prefix + "b10.gain"]: gain };
+      if (freq !== undefined) v[prefix + "b10.freq"] = freq;
+      if (q !== undefined) v[prefix + "b10.q"] = q;
+      const loaded = ctx.DLZMOD_eqOld(v);
+      assert.strictEqual(loaded[prefix + "b1.gain"], 2);
+      return loaded[prefix + "b10.gain"];
+    };
+    assert.strictEqual(recall(-15, 20, 0.1), -15);
+    assert.strictEqual(recall(15, 20000, 15), 15);
+    for (const gain of [-15.01, 15.01, 10000, Infinity]) assert.strictEqual(recall(gain, 100, 1), 0);
+    for (const hz of [19.99, 20000.01, 98000, undefined]) assert.strictEqual(recall(5, hz, 1), 0);
+    for (const q of [0.099, 15.01, 888, undefined]) assert.strictEqual(recall(5, 100, q), 0);
+  }
 });
 
 test("EQ: touch can pick every band even when all nodes coincide", () => {

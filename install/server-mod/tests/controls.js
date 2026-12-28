@@ -119,6 +119,28 @@ test("full-size EQ selector: visit 1 through 10 and back without skipping, no pa
   assert.strictEqual(tapped.eqBand, 0.8375, "a screen can jump directly to band 10");
 });
 
+test("EQ: reverse while feedback is in flight, including a clamped turn on the full-size", () => {
+  const send = { dlzmodLocal: true, dlzmodSio: true };
+  function replay(start, moves) {
+    ctx.DLZMOD_eqDial = null;
+    let at = 0.1625 + (start - 1) * 0.075;
+    for (const [value, band] of moves) {
+      const msg = { eqBand: value };
+      ctx.DLZMOD_ctlRemap(msg, { send }, () => at, false);
+      if (!band) {
+        assert.deepStrictEqual(msg, {}, "an echoed feedback position selects nothing");
+        continue;
+      }
+      assert.strictEqual(msg.eqBand, 0.1625 + (band - 1) * 0.075, "value " + value);
+      at = msg.eqBand;
+    }
+  }
+  replay(5, [[0.6458, 6], [0.8291, 7], [0.6458, 6], [0.4625, 5], [0.7208, 6]]);
+  replay(9, [[0.8667, 10], [0.6834, 9], [0.8667, 10], [0.6542, 9], [0.8375, 10]]);
+  replay(2, [[0.1333, 1], [0.3166, 2], [0.1333, 1], [0.3458, 2]]);
+  replay(5, [[0.6458, 6], [0.8291, 7], [0.5375, 0], [0.3542, 6], [0.5375, 7]]);
+});
+
 // #23: a level from faderlink goes to the channel its knob (XS) or fader (full-size) is set to
 test("controls: patch.py remaps a message before stock's key loop, on socket.io connections only", () => {
   const src = fs.readFileSync(path.join(INSTALL, "patch.py"), "utf8");

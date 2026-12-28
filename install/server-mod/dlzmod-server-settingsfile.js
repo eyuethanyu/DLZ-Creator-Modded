@@ -70,6 +70,10 @@ function DLZMOD_settingsFits(key, have, value) {
 // value fits (DLZMOD_settingsFits) and it is not excluded. So a key of the other model or another
 // version never comes in, and the lock stays. Returns {state, taken, left: the keys not taken}
 function DLZMOD_settingsMerge(base, file) {
+  // Validate the EQ before falling back to live keys. Otherwise a rejected gain can leave an
+  // existing boost active at an imported frequency.
+  file = { ...file };
+  DLZMOD_eqFill(file, base);
   const out = Object.assign({}, base);
   const skip = DLZMOD_settingsExcluded();
   const left = [];
@@ -82,15 +86,6 @@ function DLZMOD_settingsMerge(base, file) {
       out[k] = file[k];
       taken++;
     } else left.push(k);
-  }
-  // Merging a three- or four-band export over a live mix must not retain the mix's extra boosts.
-  for (const k of Object.keys(file)) {
-    const strip = /^((?:[ipv]\.\d+\.|[sm]\.)eq\.)b1\.gain$/.exec(k);
-    if (!strip || !(k in base)) continue;
-    for (let n = 4; n <= 10; n++) {
-      const key = strip[1] + "b" + n + ".gain";
-      if (key in base && !Number.isFinite(file[key])) out[key] = 0;
-    }
   }
   return { state: out, taken: taken, left: left };
 }

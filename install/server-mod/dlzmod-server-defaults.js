@@ -6,9 +6,8 @@
 // (-1); the pads their pads only, Keep Pads on (found by s.pan: Mackie's SNAP_SAVE leaves every *.mix
 // out of a snapshot), and not muted (stock's hub keeps no mute of the pads from the screen).
 function DLZMOD_snapEq(snap) {
+  DLZMOD_eqFill(snap);
   for (const k of Object.keys(snap)) {
-    const m = /^((?:[ipv]\.\d+\.|[sm]\.)eq\.)b1\.gain$/.exec(k);
-    if (m) DLZMOD_eqFill(snap, m[1]);
     const a = /^a\.(\d+)\.send2usb$/.exec(k);
     if (a && !(`a.${a[1]}.dlzmodSolo` in snap)) snap[`a.${a[1]}.dlzmodSolo`] = a[1] === "0" ? 1 : 0;
     const s = /^([pv]\.\d+\.)src$/.exec(k) || /^(s\.)pan$/.exec(k);
@@ -18,19 +17,34 @@ function DLZMOD_snapEq(snap) {
   }
 }
 
-// Only touch a strip whose first gain is present. Missing controls are left at the existing safe
-// setting. Drop corrupt values before the hub tries to convert them, and keep the filter flat.
-function DLZMOD_eqFill(values, prefix) {
-  for (let n = 4; n <= 10; n++) {
-    const key = prefix + "b" + n + ".";
-    for (const part of ["freq", "q"]) {
-      const v = values[key + part];
-      if (v !== undefined && !(Number.isFinite(v) && v > 0)) {
-        delete values[key + part];
-        values[key + "gain"] = 0;
-      }
+// DLZ Creator manual p. 43. Use the same physical units on the screen and in the hub.
+// An incomplete filter with gain would reuse the preceding mix's frequency or Q.
+function DLZMOD_eqValid(values, key) {
+  const gain = values[key + "gain"], freq = values[key + "freq"], q = values[key + "q"];
+  return Number.isFinite(gain) && Math.abs(gain) <= 15 && Number.isFinite(freq) && freq >= 20 && freq <= 20000
+    && Number.isFinite(q) && q >= 0.1 && q <= 15;
+}
+
+// A legacy EQ has band 1 but no upper bands. A partial import can also contain just one
+// added filter. Check its complete tuple before touching any of the live settings.
+function DLZMOD_eqFill(values, base = null) {
+  const strips = new Set();
+  for (const k of Object.keys(values)) {
+    const m = /^((?:[ipv]\.\d+\.|[sm]\.)eq\.)b([1-9]|10)\.(gain|freq|q)$/.exec(k);
+    if (m) strips.add(m[1]);
+  }
+  for (const prefix of strips) {
+    for (let n = 4; n <= 10; n++) {
+      const key = prefix + "b" + n + ".";
+      const gain = key + "gain", freq = key + "freq", q = key + "q";
+      if (!(prefix + "b1.gain" in values || gain in values || freq in values || q in values)) continue;
+      if (base && !(gain in base)) continue;
+      if (DLZMOD_eqValid(values, key) && (!base || [gain, freq, q].every(
+        (k) => Object.hasOwn(base, k) && DLZMOD_settingsFits(k, base[k], values[k])))) continue;
+      delete values[freq];
+      delete values[q];
+      values[gain] = 0;
     }
-    if (!Number.isFinite(values[key + "gain"])) values[key + "gain"] = 0;
   }
 }
 

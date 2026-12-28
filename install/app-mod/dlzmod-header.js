@@ -93,23 +93,28 @@ function DLZMOD_eqChoices() {
   });
 }
 
+// DLZ Creator manual p. 43. Use the same physical units on the screen and in the hub.
+// An incomplete filter with gain would reuse the preceding mix's frequency or Q.
+function DLZMOD_eqValid(values, key) {
+  const gain = values[key + "gain"], freq = values[key + "freq"], q = values[key + "q"];
+  return Number.isFinite(gain) && Math.abs(gain) <= 15 && Number.isFinite(freq) && freq >= 20 && freq <= 20000
+    && Number.isFinite(q) && q >= 0.1 && q <= 15;
+}
+
 // Presets come through Data.apply in dB. Omitted gains must not carry over from the last EQ.
 // Cover both a dedicated EQ preset (b1.gain) and a channel preset (eq.b1.gain).
 function DLZMOD_eqOld(v) {
   if (!v || typeof v !== "object") return v;
-  const p = "b1.gain" in v ? "" : "eq.";
-  if (!(p + "b1.gain" in v)) return v;
+  const first = Object.keys(v).find((k) => /^(eq\.)?b([1-9]|10)\.(gain|freq|q)$/.test(k));
+  if (!first) return v;
+  const p = first.startsWith("eq.") ? "eq." : "";
   const out = { ...v };
   for (let n = 4; n <= 10; n++) {
     const key = p + "b" + n + ".";
-    for (const part of ["freq", "q"]) {
-      const value = out[key + part];
-      if (value !== undefined && !(Number.isFinite(value) && value > 0)) {
-        delete out[key + part];
-        out[key + "gain"] = 0;
-      }
-    }
-    if (!Number.isFinite(out[key + "gain"])) out[key + "gain"] = 0;
+    if (DLZMOD_eqValid(out, key)) continue;
+    delete out[key + "freq"];
+    delete out[key + "q"];
+    out[key + "gain"] = 0;
   }
   return out;
 }
