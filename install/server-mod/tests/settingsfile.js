@@ -75,6 +75,13 @@ const logs = () => {
   return Object.assign(out, { stop: () => Object.assign(ctx.console, { log, error: err }) });
 };
 
+test("settings file: restore the global spectrum preference without the screen's active tap", () => {
+  for (const mode of [false, true, 0, 1, 2]) {
+    const r = ctx.DLZMOD_settingsMerge({ "dlzmod.spectrum": 0, "dlzmod.rta": 0 },
+      { "dlzmod.spectrum": mode, "dlzmod.rta": 24 });
+    assert.deepStrictEqual(plain(r.state), { "dlzmod.spectrum": mode, "dlzmod.rta": 0 });
+  }
+});
 test("settings file: only keys this mixer has, of the same type and not excluded, come in; the lock stays", () => {
   const base = { lock: "1234", version: "9", "dlzmod.sleep": 0, "dlzmod.rta": 1, "dlzmod.updateSeen": "v1", a: 1, b: "x", c: true,
     d: null, e: [1], f: { g: 1 } };

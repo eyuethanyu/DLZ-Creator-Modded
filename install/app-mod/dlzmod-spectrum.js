@@ -10,7 +10,7 @@
 // pointer handlers wrapped (DLZMOD_rtaHookTouch); anim: the animation (DLZMOD_rtaAnim); smooth: the
 // averaged levels (DLZMOD_rtaSmooth); shape: the EQ's shape and what it was worked out from
 // (DLZMOD_rtaEqShape)
-var DLZMOD_rtaState = { page: null, prefix: "", touchHooked: false, anim: null,
+var DLZMOD_rtaState = { page: null, prefix: "", tap: 0, settleUntil: 0, touchHooked: false, anim: null,
   smooth: { levels: null, code: null, at: 0 },
   shape: { ps: null, n: null, h: null, gainRange: null, shape: null, m: null, weights: null } };
 
@@ -64,7 +64,7 @@ function DLZMOD_rtaShown(page, on) {
   DLZMOD_rtaState.page = null;
   DLZMOD_rtaState.prefix = "";
   DLZMOD_rtaMeasure(0);
-  DLZMOD_rtaStop(true);
+  DLZMOD_rtaChanged();
 }
 
 // Every touch on the screen (down, move, up: Mackie's Events.eventPointer*, which the screen's touch
@@ -94,31 +94,77 @@ function DLZMOD_rtaHookTouch() {
 }
 
 // PageEQ.sync (patch.py): the channel on the page; also called while the page is hidden. With the
-// Spectrum switch off: none.
+// Spectrum off: none.
 function DLZMOD_rtaSync(page, prefix) {
   if (DLZMOD_rtaState.page !== page) return;
   DLZMOD_rtaState.prefix = prefix;
-  DLZMOD_rtaMeasure(DLZMOD_rtaOn() ? DLZMOD_rtaCode(prefix) : 0);
+  DLZMOD_rtaMeasure(DLZMOD_rtaSelection(prefix));
+  DLZMOD_rtaChanged();
 }
 
-// The Spectrum switch: one setting for every channel, on each EQ page under Mackie's EQ switch, which
-// moves up for it in its box (patch.py: DLZMOD_rtaSwitchY, DLZMOD_rtaSwitch, DLZMOD_rtaLabel). Off:
-// nothing measured or drawn, the audio graph's spectrum blocks bypassed. Off by default, on both
-// models: its processor load is not known on the full-size, and a key not set yet counts as off.
-function DLZMOD_rtaOn() {
-  return !!Data.get("dlzmod.spectrum");
+// Numeric switch values survive in saved settings. Keep 1 as the original post-EQ position.
+function DLZMOD_rtaMode() {
+  const value = Data.get("dlzmod.spectrum");
+  if (value === 2) return 2;
+  return value === 1 || value === true ? 1 : 0;
 }
 
-// the EQ switch's top: higher than Mackie's 55 in its box (14..137), to make room for the Spectrum switch
+// The graph selects the channel and position together so the taps cannot overlap during a change.
+function DLZMOD_rtaSelection(prefix) {
+  const code = DLZMOD_rtaCode(prefix), mode = DLZMOD_rtaMode();
+  if (!code || !mode) return 0;
+  return mode === 2 ? code + 16 : code;
+}
+
+// A browser can lose the screen's tap while staying on its own EQ page.
+function DLZMOD_rtaChanged() {
+  const st = DLZMOD_rtaState;
+  const wanted = DLZMOD_rtaSelection(st.prefix);
+  const tap = wanted && Data.get("dlzmod.rta") === wanted ? wanted : 0;
+  if (tap === st.tap) return tap;
+  if (st.tap) st.settleUntil = null;
+  st.tap = tap;
+  st.smooth.levels = null;
+  const eq = DLZMOD_rtaAnim().eq;
+  DLZMOD_rtaStop(true);
+  if (eq && st.page) {
+    try {
+      eq.update();
+    } catch (e) {
+      console.log("dlzmod: clearing EQ spectrum: " + e);
+    }
+  }
+  return tap;
+}
+
+// VU carries no tap ID. After leaving a tap, start the settling window at the first complete
+// matching message, so a stalled link cannot spend the window before delivering queued frames.
+// 100 ms covers three nominal meter ticks and one smoothing attack. See notes/mod.md for limits.
+function DLZMOD_rtaSettling(now) {
+  const st = DLZMOD_rtaState;
+  if (st.settleUntil === null) st.settleUntil = now + 100;
+  return now < st.settleUntil;
+}
+
+// the EQ switch's top: higher than Mackie's 55 in its box (14..137), to make room for the Spectrum button
 function DLZMOD_rtaSwitchY() {
   return 22;
 }
 
-// the switch, like Mackie's EQ switch in the page's colour
+// A tap cycles Off, Pre-EQ, Post-EQ in the same space on both models.
 function DLZMOD_rtaSwitch(page) {
-  return new Switcher(page, {
-    anchors: [116, 80], size: [76, 48], bgColors: [Color.buttonBg, page.color], knobMargin: 2,
-    key: "dlzmod.spectrum", onToggleON: DLZMOD_rtaSwitched, onToggleOFF: DLZMOD_rtaSwitched,
+  const labels = ["Off", "Post-EQ", "Pre-EQ"];
+  return new E1Button(page, {
+    anchors: [116, 80], size: [76, 48], text: labels[DLZMOD_rtaMode()],
+    textStyle: { font: Font.font(500, "12pt") },
+    regKey: ["dlzmod.spectrum"],
+    getState: function () {
+      this.text = labels[DLZMOD_rtaMode()];
+    },
+    onPress: () => {
+      Data.set("dlzmod.spectrum", [2, 0, 1][DLZMOD_rtaMode()]);
+      DLZMOD_rtaSwitched();
+    },
   });
 }
 
@@ -152,16 +198,18 @@ function DLZMOD_rtaVu(t, now) {
     const page = DLZMOD_rtaState.page, s = t && t["dlzmod.rta"];
     if (!page) DLZMOD_rtaMeasure(0);
     if (!page || !page.eq || typeof s !== "string") return;
-    const code = DLZMOD_rtaCode(DLZMOD_rtaState.prefix);
-    if (!code || Data.get("dlzmod.rta") !== code) return;
+    const code = DLZMOD_rtaChanged();
+    if (!code) return;
     if (typeof now !== "number") now = DLZMOD_rtaNow();
     const raw = Array.from(atob(s), (c) => c.charCodeAt(0) / 240);
+    const bands = DLZMOD_rtaFreqs().length;
+    if (raw.length < bands || DLZMOD_rtaSettling(now)) return;
     const levels = DLZMOD_rtaSmooth(raw, code, now);
     const a = DLZMOD_rtaAnim();
     if (a.eq !== page.eq) DLZMOD_rtaStop(true);
     a.eq = page.eq;
     // null: silence (this message's, not the average's: the picture goes as soon as the sound stops)
-    const sound = raw.slice(0, DLZMOD_rtaFreqs().length).some((v) => v > 20 / 80);   // above -60 dBFS
+    const sound = raw.slice(0, bands).some((v) => v > 20 / 80);   // above -60 dBFS
     a.target = sound ? DLZMOD_rtaPoints(levels, 128, 0, DLZMOD_RTA_SPAN, false) : null;
     a.at = now;
     // the look's colour each time: a change of look shows at the next message
@@ -394,7 +442,7 @@ function DLZMOD_rtaPaint(eq, t) {
   if (!d || !d.length) return;
   const bottom = eq.h - 2;
   const off = Data.get(DLZMOD_rtaState.prefix + "procBypass");   // a channel that skips its EQ
-  const shape = off ? null : DLZMOD_rtaEqShape(eq, d.length);
+  const shape = off || DLZMOD_rtaMode() !== 1 ? null : DLZMOD_rtaEqShape(eq, d.length);
   // the EQ shapes the sound: where there is hardly any (the bottom tenth, under -54 dBFS), it fades out
   const pts = d.map((v, k) => [eq.freqToX(20 * Math.pow(1000, k / (d.length - 1))),
     bottom * (1 - Math.max(0, Math.min(1, v + (shape ? shape[k] * Math.min(1, v / 0.1) : 0))))]);

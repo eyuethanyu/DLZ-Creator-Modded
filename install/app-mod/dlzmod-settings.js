@@ -55,6 +55,7 @@ function DLZMOD_settingsPage(parent, y) {
   Data.regWidget("dlzmod.meterMarks", DLZMOD_applyMeterMarks);
   for (const k of ["dlzmod.theme", "dlzmod.bgColor", "dlzmod.faderColor"]) Data.regWidget(k, DLZMOD_themeChanged);
   Data.regWidget("dlzmod.spectrum", DLZMOD_rtaSwitched);
+  Data.regWidget("dlzmod.rta", DLZMOD_rtaChanged);
   Data.regWidget("dlzmod.updateSeen", DLZMOD_syncDots);
   const top = 44 + 8;   // sub-tabs (44) and a gap, then the panels
   return new Widget(parent, {
