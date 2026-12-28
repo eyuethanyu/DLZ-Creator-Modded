@@ -32,6 +32,7 @@ function DLZMOD_settingsExcluded() {
 // key: set live they would be wrong. The channel faders too, as in stock's snapshots: the level is where
 // the fader stands. A pad's length and title come back from dspserver when it loads the sound
 function DLZMOD_settingsMomentary(k) {
+  if (/^dlzmod\.hp\.[0-3]\.fade$/.test(k)) return true;
   return /^(hw_|usb|sd|bt|rec[A-Z]|timer|player\.|pad\.|sample\.|Bleep\.|K\.|ez\.|B\.temp\.|ctrl\.intercom\.|settings\.ndi\.(source|scan|netdevices|ip)$)/.test(k) ||
     /^(ip|streaming|eqBand|autoDucking|censorBleep|bank\.temp|ctrl\.fade\.enable|fx\.mode|fx\.ch|fx\.voice\.mode|settings\.demo)$/.test(k) ||
     /^([ip]\.\d+|[sm])\.mix$|^[a-z](\.\d+)?\.lock$|^B\.\d+\.\d+\.(curtime|active|title|length)$/.test(k);

@@ -2,6 +2,8 @@
 
 ## v0.10.0
 
+- (DLZ FEATURE) Ten-band headphone EQ and four saved profiles per jack
+
 ## v0.9.1
 
 - (MOD FEATURE) The installer notices an SD card that holds less than it says

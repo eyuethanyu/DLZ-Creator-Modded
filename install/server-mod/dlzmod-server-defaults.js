@@ -7,6 +7,7 @@
 // (-1); the pads their pads only, Keep Pads on (found by s.pan: Mackie's SNAP_SAVE leaves every *.mix
 // out of a snapshot), and not muted (stock's hub keeps no mute of the pads from the screen).
 function DLZMOD_snapEq(snap) {
+  DLZMOD_hpSnapshot(snap);
   for (const k of Object.keys(snap)) {
     const m = /^((?:[ipv]\.\d+\.|[sm]\.)eq\.)b1\.gain$/.exec(k);
     if (m && !(m[1] + "b4.gain" in snap)) snap[m[1] + "b4.gain"] = 0;

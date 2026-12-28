@@ -9,7 +9,7 @@ var DLZMOD_padKnobsState = { delay: 150, timer: null, list: null, sig: null };
 // left edge as Mackie places its switches there
 function DLZMOD_hpSoloSwitch(page, x) {
   return new Switcher(page, {
-    anchors: [x + 11, DLZMOD_hpSoloY()], size: [68, 44], margin: 10,
+    anchors: [x + 50, DLZMOD_hpSoloY()], size: [42, 44], margin: 2,
     bgColors: [Color.buttonBg, Color.main], knobMargin: 0,
   });
 }
@@ -23,7 +23,7 @@ function DLZMOD_hpSoloLabel(page, t) {
   const w = page.dlzmodSolo;
   if (!w) return;
   t.drawText("Hear\n" + (lang.SOLO || "Solo"), w.geomCenterX(), w.y - 10 - 2, { dy: 18 });
-  DLZMOD_stockMark(t, w, w.x - 12);
+  if (page.dlzmodEq) DLZMOD_stockMark(t, page.dlzmodEq, page.dlzmodEq.x - 12);
 }
 
 // Send to USB: each headphone on its own pair (graph-mod/dlzmod-graph.js, DLZMOD_hpUsbOut)
