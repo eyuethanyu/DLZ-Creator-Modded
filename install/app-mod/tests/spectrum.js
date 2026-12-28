@@ -1,6 +1,9 @@
 // Tests for the sound behind the EQ curve (dlzmod-spectrum.js).
 const assert = require("assert");
-const { ctx, reset, settings, ui, test, plain } = require("./harness");
+const fs = require("fs");
+const path = require("path");
+const vm = require("vm");
+const { ctx, reset, settings, ui, test, plain, APP_DIR } = require("./harness");
 
 // #131 the sound behind the EQ curve
 // Mackie's PageEQ as the hooks see it: its EQ widget records the spectrum at each redraw
@@ -19,6 +22,7 @@ const rtaReset = () => {
   settings({ "dlzmod.rta": 0, "dlzmod.spectrum": 1 });
   ctx.DLZMOD_rtaState.page = null;
   ctx.DLZMOD_rtaState.prefix = "";
+  ctx.DLZMOD_rtaState.tap = 0;
   ctx.DLZMOD_rtaStop(true);
   ctx.DLZMOD_rtaState.smooth.code = undefined;
   ctx.DLZMOD_rtaState.smooth.levels = undefined;
@@ -29,6 +33,46 @@ test("EQ spectrum: the channels with an EQ page get the graph mod's numbers, oth
   const codes = ["i.0.", "i.1.", "p.0.", "p.1.", "v.0.", "v.1.", "s.", "m.", "i.2.", "i.3.", "p.2."].map((p) => ctx.DLZMOD_rtaCode(p));
   assert.deepStrictEqual(codes, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
   for (const p of ["f.0.", "f.1.", "", undefined, "i.4.", "p.3."]) assert.strictEqual(ctx.DLZMOD_rtaCode(p), 0, String(p));
+});
+// A small nested graph exercises both models without the dump. The actual strip order,
+// buffers, meter names and processing are checked against stock by tests/graph-check.js.
+test("EQ spectrum: only the requested side of the EQ feeds the analyser on each strip", () => {
+  const file = path.join(APP_DIR, "..", "graph-mod", "dlzmod-graph.js");
+  const g = vm.createContext({ createBuffer: (name) => ({ name }) });
+  vm.runInContext(fs.readFileSync(file, "utf8"), g, { filename: file });
+  rtaReset();
+  for (const lite of [false, true]) {
+    const channels = lite ? ["i.0.", "i.1.", "p.0.", "p.1.", "v.0.", "v.1.", "s.", "m."]
+      : ["i.0.", "i.1.", "i.2.", "i.3.", "p.0.", "p.1.", "p.2.", "s.", "m."];
+    const graph = [], left = {}, right = {};
+    for (const p of channels) {
+      const bufs = p.startsWith("i.") ? [left] : [left, right];
+      const code = ctx.DLZMOD_rtaCode(p);
+      const names = ["b1", "b2", "b3", "b4", "b10"];
+      if (lite) names.unshift("hp");
+      else names.push("hp");
+      const eq = bufs.map((buf) => [buf, names.map((k) => ({ type: "EqBand", freq: "@" + p + "eq." + k + ".freq" }))]);
+      graph.push([left, { type: "Trim" }, eq, { type: "MaxMeter" }, g.DLZMOD_rtaTap(code, bufs)]);
+    }
+    g.DLZMOD_rtaPre(graph);
+    for (const [i, p] of channels.entries()) {
+      const chain = graph[i], taps = chain[4];
+      for (const v of [0, 1, 2]) {
+        ctx.Data.data["dlzmod.spectrum"] = v;
+        const code = ctx.DLZMOD_rtaSelection(p);
+        const enabled = graph.flat(Infinity).filter((b) => b.dest === g.DLZMOD_rtaBuf()
+          && b.bypass === `@dlzmod.rta != ${code}`);
+        assert.strictEqual(enabled.length, v ? taps.length : 0, p + " single selection");
+        taps.forEach((post, side) => {
+          const [pre, first] = chain[2][side][1][0];
+          assert.strictEqual(first.type, "EqBand");
+          assert.strictEqual(pre.src, post.src);
+          assert.strictEqual(pre.gain, taps.length === 2 ? -6 : 0);
+          if (v) assert.ok(enabled.includes(v === 2 ? pre : post));
+        });
+      }
+    }
+  }
 });
 test("EQ spectrum: the screen's EQ page says which channel to measure, and none when it closes", () => {
   rtaReset();
@@ -224,30 +268,71 @@ test("EQ spectrum: the Spectrum switch off measures and shows nothing; on again,
 test("EQ spectrum: off until the owner turns it on, also while the key is not set yet", () => {
   rtaReset();
   assert.strictEqual(ctx.DLZMOD_keys()["dlzmod.spectrum"], 0, "the default");
-  for (const v of [undefined, 0]) {
-    if (v === undefined) delete ctx.Data.data["dlzmod.spectrum"];
-    else ctx.Data.data["dlzmod.spectrum"] = v;
-    assert.strictEqual(ctx.DLZMOD_rtaOn(), false, String(v));
+  for (const [v, expected] of [[undefined, 0], [0, 0], [false, 0], [1, 1], [true, 1], [2, 2], [3, 0], ["bad", 0]]) {
+    settings({ "dlzmod.spectrum": v });
+    assert.strictEqual(ctx.DLZMOD_rtaMode(), expected, String(v));
   }
-  ctx.Data.data["dlzmod.spectrum"] = 1;
-  assert.strictEqual(ctx.DLZMOD_rtaOn(), true);
 });
-test("EQ spectrum: the Spectrum switch on both models' EQ page, the EQ switch moved up for it", () => {
-  rtaReset();
-  const page = { color: "eq" };
-  for (const lite of [undefined, 1]) {   // full-size, XS
-    if (lite) ctx.LITE_MODE = lite;
+test("EQ spectrum: full-size and XS cycle three modes in the EQ box, including master", () => {
+  for (const lite of [0, 1]) {
+    rtaReset();
+    ctx.LITE_MODE = lite;
     try {
+      const page = eqPage();
       const sw = ctx.DLZMOD_rtaSwitch(page);
-      assert.strictEqual(sw.key, "dlzmod.spectrum");
+      assert.strictEqual(sw.text, "Post-EQ", "legacy enabled preference on page creation");
       assert.strictEqual(ctx.DLZMOD_rtaSwitchY(), 22);
       const top = 22, bottom = sw.anchors[1] + sw.size[1];
-      assert.ok(top >= 14 + 6 && sw.anchors[1] >= top + 48 + 6 && bottom <= 137 - 6, "both in the box (14..137)");
-      assert.strictEqual(sw.onToggleON, ctx.DLZMOD_rtaSwitched);
+      assert.ok(top >= 20 && sw.anchors[1] >= top + 48 + 6 && bottom <= 131, "both in the box (14..137)");
+      ctx.Data.data["dlzmod.spectrum"] = 0;
+      ctx.DLZMOD_rtaShown(page, true);
+      ctx.DLZMOD_rtaSync(page, "m.");
+      for (const [label, code] of [["Off", 0], ["Pre-EQ", 24], ["Post-EQ", 8], ["Off", 0]]) {
+        sw.getState();
+        assert.strictEqual(sw.text, label);
+        assert.strictEqual(ctx.Data.get("dlzmod.rta"), code);
+        sw.onPress();
+      }
+      assert.deepStrictEqual(ui.sets.filter(([k]) => k !== "dlzmod.rta"),
+        [2, 1, 0, 2].map((v) => ["dlzmod.spectrum", v]), "only the global preference changes");
+      ctx.DLZMOD_rtaShown(page, false);
+      assert.strictEqual(ctx.Data.get("dlzmod.rta"), 0);
+      assert.strictEqual(ctx.Data.get("dlzmod.spectrum"), 2);
     } finally {
       delete ctx.LITE_MODE;
     }
   }
+});
+test("EQ spectrum: a mode, strip or remote tap change clears both the trace and the average", () => {
+  rtaReset();
+  const pg = eqPage();
+  ctx.DLZMOD_rtaShown(pg, true);
+  ctx.DLZMOD_rtaSync(pg, "m.");
+  rtaAt(rtaMsg(Array(20).fill(-10)), 1000);
+  assert.ok(pg.eq.rtaData);
+  ctx.Data.data["dlzmod.spectrum"] = 2;
+  ctx.DLZMOD_rtaSwitched();
+  assert.strictEqual(pg.eq.rtaData, null);
+  assert.strictEqual(pg.eq.got.at(-1), null);
+  rtaAt(rtaMsg(Array(20).fill(-40)), 1033);
+  assert.ok(ctx.DLZMOD_rtaAnim().target.every((v) => Math.abs(v - 1 / 3) < 1e-9), "no post levels in pre");
+  ctx.DLZMOD_rtaSync(pg, "i.2.");
+  assert.strictEqual(ctx.Data.get("dlzmod.rta"), 25);
+  assert.strictEqual(pg.eq.rtaData, null);
+  rtaAt(rtaMsg(Array(20).fill(-30)), 1066);
+  assert.ok(pg.eq.rtaData);
+  ctx.Data.data["dlzmod.rta"] = 9;
+  ctx.DLZMOD_rtaChanged();
+  assert.strictEqual(pg.eq.rtaData, null);
+  rtaAt(rtaMsg(Array(20).fill(-20)), 1099);
+  assert.strictEqual(pg.eq.rtaData, null, "the other mode for the same strip");
+  assert.strictEqual(ctx.DLZMOD_rtaSelection("f.0."), 0);
+  ctx.Data.data["dlzmod.rta"] = 25;
+  ctx.DLZMOD_rtaChanged();
+  rtaAt(rtaMsg([-10]), 1132);
+  assert.strictEqual(pg.eq.rtaData, null, "truncated frame");
+  rtaAt(rtaMsg(Array(20).fill(-50)), 1165);
+  assert.ok(pg.eq.rtaData, "remote tap matching the same strip and mode can resume");
 });
 test("EQ spectrum: the fill reaches the bottom on its own path, the line is drawn on a fresh one", () => {
   rtaReset();
@@ -353,6 +438,10 @@ test("EQ spectrum: a narrow cut shows as deep as the curve, from the curve; not 
   };
   const on = heights();
   assert.ok(on[at] > on[20] + 30, "the line dips");
+  ctx.Data.data["dlzmod.spectrum"] = 2;
+  const pre = heights();
+  assert.strictEqual(pre[at], pre[20], "Pre-EQ never overlays a cut or boost");
+  ctx.Data.data["dlzmod.spectrum"] = 1;
   ctx.Data.data["m.procBypass"] = 1;
   const off = heights();
   delete ctx.Data.data["m.procBypass"];
@@ -489,7 +578,7 @@ test("EQ spectrum: in the meters' colour of the look on screen, stronger with Hi
     ctx.DLZMOD_rtaSync(pg, "i.0.");
     ctx.DLZMOD_rtaVu(rtaMsg(Array(20).fill(-20)), 1000);
     assert.strictEqual(pg.eq.rtaStrokeColor, "rgba(58, 176, 224, 0.85)", "the owner's colour");
-    settings({ "dlzmod.rta": 1, "dlzmod.theme": 1 });
+    settings({ "dlzmod.rta": 1, "dlzmod.spectrum": 1, "dlzmod.theme": 1 });
     ctx.DLZMOD_rtaVu(rtaMsg(Array(20).fill(-20)), 2000);
     assert.strictEqual(pg.eq.rtaStrokeColor, "rgba(58, 176, 224, 1)", "High contrast, at the next message");
   } finally {

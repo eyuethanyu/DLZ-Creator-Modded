@@ -7,7 +7,7 @@
 // Checks (#131, graph-mod/dlzmod-graph.js), on both models' graphs:
 // - every block of Mackie's is there, in the same order, on the same buffer, with the same parameters
 // - the mod's blocks write only the mod's own buffers; nothing of Mackie's writes them
-// - one tap per channel buffer, right after that channel's "dynin" meter, with the dlzmod.rta value
+// - two taps per channel buffer, around the entire EQ, with the dlzmod.rta value
 //   the app mod gives that channel's EQ page (DLZMOD_rtaCode); the buffer cleared before the first
 //   tap, the analyser after the last; its meters as the VU group dlzmod.rta, with the app's bands
 // - Mackie's VU groups as they were
@@ -689,8 +689,20 @@ for (const p of prefixes) {
     + (okTap ? "" : `: ${JSON.stringify(t.map((x) => [x.b, x.after && x.after.p.vu]))}`));
   const metered = new Set(stock.blocks.filter((b) => b.type === "MaxMeter" && b.p.vu === meterOf[p]).map((b) => "buffer:" + b.buf));
   check(t.length === metered.size && t.every((x) => metered.has(x.b.p.src)), `tap ${p}: reads the buffer(s) that meter reads`);
+  const pre = taps.filter((x) => x.b.p.bypass === `@dlzmod.rta != ${code + 16}`);
+  const paired = pre.length === metered.size && new Set(pre.map((x) => x.b.p.src)).size === metered.size
+    && pre.every(({ b, i }) => {
+      const post = t.find((x) => x.b.p.src === b.p.src);
+      if (!post || !metered.has(b.p.src) || b.type !== post.b.type || b.p.gain !== post.b.p.gain) return false;
+      const eq = withB4.filter((x) => x.type === "EqBand" && "buffer:" + x.buf === b.p.src
+        && JSON.stringify(x.p).includes("@" + p + "eq."));
+      const chain = patched.blocks.slice(i + 1, post.i).filter((x) => "buffer:" + x.buf === b.p.src);
+      return eq.length >= 5 && eq[0] === chain[0] && eq.every((x) => withB4.indexOf(x) < withB4.indexOf(post.b))
+        && eq.some((x) => JSON.stringify(x.p).includes("@" + p + "eq.hp."));
+    });
+  check(paired, `tap ${p}: same sources and gain before the HPF and every EQ band, post after all of them`);
 }
-const wantTaps = prefixes.reduce((n, p) => n + (p.startsWith("i.") ? 1 : 2), 0);
+const wantTaps = 2 * prefixes.reduce((n, p) => n + (p.startsWith("i.") ? 1 : 2), 0);
 check(taps.length === wantTaps, `taps: ${wantTaps} (${taps.length}), none for a channel this model has not`);
 const clear = patched.blocks.findIndex((b) => b.type === "Clear" && b.buf === "dlzmodRta");
 check(clear >= 0 && clear < Math.min(...taps.map((t) => t.i)), "the mod's buffer cleared before the first tap");
@@ -705,7 +717,9 @@ const near = (a, b) => Math.abs(a - b) < 1e-6;
 const bandsOk = an.length === 4 * freqs.length && freqs.every((f, k) => {
   const [c, hp, lp, m] = an.slice(4 * k, 4 * k + 4);
   return c.type === "CopyFrom" && c.p.src === "buffer:dlzmodRta" && hp.type === "EqBand" && hp.p.kind === 4
-    && near(hp.p.freq, f / 2 ** 0.25) && lp.type === "EqBand" && lp.p.kind === 3 && near(lp.p.freq, Math.min(20000, f * 2 ** 0.25))
+    && hp.p.bypass === "!@dlzmod.rta" && near(hp.p.freq, f / 2 ** 0.25)
+    && lp.type === "EqBand" && lp.p.kind === 3
+    && lp.p.bypass === "!@dlzmod.rta" && near(lp.p.freq, Math.min(20000, f * 2 ** 0.25))
     && m.type === "MaxMeter" && m.p.vu === "dlzmodRta" + k;
 });
 check(bandsOk, `analyser: ${freqs.length} bands (copy, high-pass, low-pass, meter): ${freqs.join(" ")} Hz`);

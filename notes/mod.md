@@ -152,37 +152,44 @@ The 8 guards are hash-pinned in the updater: a package that changes one needs a 
 
 ## The sound behind the EQ curve (#131)
 
-The EQ page shows the channel's sound behind the EQ curve, on both models: the analyser and the taps
-go into `mixergraph-dlzlite.js` and `mixergraph.js` alike (the full-size has mics 3 and 4 and player 3
-instead of the virtual channels, `DLZMOD_rtaCode`) [XS: device; full-size: `tests/graph-check.js` and the
-sandbox, not yet on a mixer, so its processor load is unknown]. A **Spectrum** switch on every EQ
-page, under Mackie's EQ switch (which moves up in its box for it, patched `PageEQ.initWidgets` and
-`paint`), turns it on or off for all channels at once: hub key `dlzmod.spectrum`, off by default on both models (its load on a full-size is not known); off,
-no channel is measured (`dlzmod.rta` 0, the graph's spectrum blocks bypassed) and nothing is drawn
-[sandbox]. `dlzmod.rta` is saved with the other keys, so a mixer switched off on an EQ page starts with
-it set; the first VU message on the screen with no EQ page open clears it (`DLZMOD_rtaVu`) [static].
+The **Spectrum** button below the EQ switch cycles **Off**, **Pre-EQ** and **Post-EQ** on the
+full-size and XS, including the master. All channels and browsers share the saved `dlzmod.spectrum`
+preference. Missing, false and 0 mean Off. True and 1 retain Post-EQ. Pre-EQ saves 2.
+Only an open EQ page on the mixer's own screen can select a tap. A browser draws the same trace
+when its strip and mode match. Changing taps resets the curve and its averaging. Off and leaving
+the page stop the measurement. The first VU message with no EQ page open clears any tap saved at
+power-down (`DLZMOD_rtaVu`) [static].
 
 - **Graph** (`graph-mod/dlzmod-graph.js`, patched into `mixergraph-dlzlite.js` and `mixergraph.js`): the mod's first
   change to the audio engine. A mono buffer of its own (`dlzmodRta`), cleared at the start of each
-  cycle; a tap (`GainWithLinMixTo`, stereo -6 dB per side) right after each channel's EQ, behind
-  Mackie's "dynin" meter, bypassed unless hub key `dlzmod.rta` names that channel; at the end, before
+  cycle. Two taps per side (`GainWithLinMixTo`, stereo -6 dB per side), one active position at a time.
+  On the full-size and XS, Pre reads the same work buffer after input gain or trim and before the
+  first EQ block, including the HPF. Post reads it after the HPF and all bands at the dynamics input
+  meter, before dynamics. Master reads the main sum. `DLZMOD_rtaPre` follows nested graph lists before
+  compilation, pairing the first EQ on each buffer with the post tap that reads that buffer. Thus the
+  mix-minus copies use neither tap. At the end, before
   the file's own `compileGraph(graph)`, per half-octave band (22.4 Hz - 16 kHz, 20 bands, #217) a copy, a
   high-pass a quarter octave below the centre and a low-pass a quarter octave above (`EqBand` `T_HP` and
   `T_LP`, Q 0.707, bypassed with no channel measured) and a `MaxMeter`, reported as the VU group
   `dlzmod.rta`. `EqBand`'s own band-pass (`T_BP`, which Mackie never uses) read silence on every band
   [device]. Each tap is a nested list, so Mackie's next block keeps its buffer.
-  `tests/graph-check.js` (from `tests/patches.sh`) builds both graphs in a stand-in for dspserver's
-  prelude: Mackie's 583 blocks (XS) or 676 (full-size) unchanged and in order, the mod's 95 writing
-  only its own two buffers [static; the spectrum follows the EQ on the mixer: device].
+  `tests/graph-check.js` (from `tests/patches.sh`) checks both model graphs for tap positions,
+  identical audio paths and a single analyser. Check both against the original dump before device use.
+  Hardware checks are pending on both models. Start on the full-size at low level with a steady 1 kHz
+  tone and neutral processing. A broad 12 dB cut should reduce Post while Pre stays steady. Compare
+  both with EQ bypassed, check stereo, channel changes and silence, and compare recordings while changing
+  only the mode. Repeat three 30 s runs per mode against the binary switch baseline, logging mean and
+  worst free block time, responsiveness and dropouts. Require at least 15% worst-block headroom and
+  zero dropouts. Earlier XS timings in [components/dspserver.md](components/dspserver.md) cover Post
+  with the binary switch only.
 - A channel with **Bypass All Processing** on (its Setup page, `<prefix>procBypass`) skips its EQ,
   high-pass and dynamics in Mackie's graph: EQ changes are neither heard nor seen in the spectrum
   there. Stock behaviour, easy to miss: the EQ page does not show it [device: 9/10].
-- **Which channel** (`dlzmod.rta`: 0 none, 1-2 mics, 3-4 players, 5-6 virtual, 7 samples, 8 master;
-  `DLZMOD_rtaCode`): set by the mixer's own screen when its EQ page opens, changes channel or closes
-  (PageEQ `onShow`/`sync`/`onHide`, patched), and 0 at `startGUI`. The server takes it from the
-  screen only (`DLZMOD_keyAllowed`); a browser shows the spectrum when its EQ page has the screen's
-  channel. In `DLZMOD_keys` (so app.js knows it and the card's state has it from the install), not a
-  setting [sandbox: 3 for channel 3/4, 8 for LR, 0 after leaving the page].
+- **Which channel** (`dlzmod.rta`): 0 none, 1-2 mics, 3-4 players, 5-6 virtual, 7 samples, 8 master,
+  9-10 mics 3-4 and 11 player 3 on the full-size. Add 16 for Pre-EQ. The screen sets this key
+  (`DLZMOD_rtaSelection`) when the EQ page opens or changes strip or mode, and clears it when the
+  page closes or the GUI starts. The server accepts it from the screen only. Both the mode and the
+  strip must match for a browser to draw the spectrum [static].
 - **Drawing**: every VU message (`parseVuData`, patched) goes to `DLZMOD_rtaVu`: the band bytes
   (Mackie's VU scale, 1/80 per dB) as 128 points over the curve's 20 Hz - 20 kHz, interpolated in dB
   between bands (Catmull-Rom, never beyond the two nearest bands), on a **fixed scale** of its own,
@@ -196,10 +203,10 @@ it set; the first VU message on the screen with no EQ page open clears it (`DLZM
   fill (its cost below) [device]. Averaged like a meter (`DLZMOD_rtaSmooth`: in dB, up in about 0.1 s, down in about
   0.3 s; 0.4 s both ways felt late on the mixer, 0.05 s and 0.2 s with a quicker glide jumpy; before that: peaks held, falling 20 dB/s, which a
   steady dip drowned in). The
-  bands soften an EQ change (2nd-order filters, neighbours leak in), and more bands do not help: a
+  bands in Post-EQ soften an EQ change (2nd-order filters, neighbours leak in), and more bands do not help: a
   -15 dB cut at 4 kHz Q 4 on pink noise reads -2.9 dB with 10 bands, -3.2 with 20 or 30, -3.3 with 60;
   twice the filters per band, -4.6 [static: a simulation of the filters]. So `DLZMOD_rtaEqShape`
-  draws the EQ from the curve Mackie's widget has (`graphPoints`): the curve as a band sees it comes
+  in Post-EQ draws the EQ from the curve Mackie's widget has (`graphPoints`): the curve as a band sees it comes
   off on the sound's scale and the curve goes on, on its own scale (at 60 dB alone a cut looked half as
   deep [device: "moves, but does not reflect what it is doing"]); not with the EQ bypassed or
   `procBypass` on, and fading out under -54 dBFS, so a boost never shows sound that is not there. So a
