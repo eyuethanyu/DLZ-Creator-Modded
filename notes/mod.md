@@ -232,38 +232,27 @@ it set; the first VU message on the screen with no EQ page open clears it (`DLZM
   85 %, High contrast 100 %, set at each message so a change of look shows
   at once; Mackie's own greys were too dim [sandbox].
 
-## The fourth EQ band (#25)
+## Ten-band channel and master EQ
 
-On both models the EQ page has a fourth band. Knobs, sound and old presets tested on the XS [device,
-dev-c34a68f]; on the full-size only the page, in the sandbox.
-
-- **Graph**: patch.py adds `b4` to all 10 lists of bands in `mixergraph-dlzlite.js` (the only
-  anchor that occurs more than once, with its count in `GRAPH_PATCHES`): 18 `EqBand`s more, each right
-  after its band 3, peak like bands 1-3. Skipped while its gain is 0. `tests/graph-check.js` checks
-  each one against its band 3 and runs its other checks without them. Heard on the mixer
-  [device]. Processor load: ~0.18 points per active band, ~3.2 for all 18 [device, 14 measured],
-  table in [components/dspserver.md](components/dspserver.md).
-- **Full-size**: `patch.py graph-full` puts the same band in the 9 lists of `mixergraph.js`. Both
-  files are patched on every card, the model's own one runs. `tests/graph-check.js`
-  checks it against the stock file. It never ran on a full-size: its load is not measured and a
-  mistake would show there first [static].
-- **EQ page**: band 4 is one more line in `bandsConfig`, in the spare colour of `Color.eqBands`; the
-  widget's drawing and touch loop over the bands. `patch.py` changes what counts three: the panel's
-  title and key lists, `eqBand` <-> selected band.
-- **Knobs**: as for bands 1-3, knob 1 the HP filter, 2-4 frequency, gain and Q of the selected band,
-  chosen by touch on the XS. faderlink has no `eq.b4.*`, so with band 4 selected `DLZMOD_eqKnobs`
-  puts knobs 2-4 on the stand-ins (`faderlink.md`, "Knob stand-ins"). On the XS the real knobs move
-  it [device], so `a.1.pan`, `f.0.pan` and `f.1.pan` work as stand-ins too.
-- **The full-size's fifth knob**: `eqBand` is now four bands of 0.25. faderlink moves it 0.1833 a click
-  within 0.1333-0.8667, so turning passes every band, from any band's own value, one or two clicks
-  each [static, from faderlink's numbers].
-- **Keys**: both copies of Mackie's state defaults in `server.js` and the one in `app.js` loop over four
-  bands, with the same conversions; the default is flat at 10 kHz. `srv_data.json` is merged over the
-  defaults, so a mixer that has run before gets the keys at its next start. New presets and snapshots
-  contain the band. The EQ page's Reset sets it flat (`$DEFAULTS.eq`).
-- **Old presets and snapshots** set nothing on keys they do not have, so band 4 would stay as it was.
-  A preset without it goes flat in `DLZMOD_eqOld` (a wrap of `Data.apply`, every preset passes there), a
-  snapshot in `DLZMOD_snapEq` (server, `SNAP_LOAD`), per channel. Only the gain is set.
+- **Signal path** [static]: both graphs use the same band lists as the three stock filters, including
+  stereo sides and the master's duplicate mix-minus paths. The XS has 10 lists, the full-size 9.
+  Each occurrence of band 3 is followed by a copy for each of bands 4-10 with its own keys. A zero
+  gain skips the filter. HP, EQ bypass and spectrum tap positions are independent of band count.
+  Run `tests/patches.sh` with the original graphs to check the order and every binding.
+- **Page** [static]: the widget's band configuration drives touch and curve drawing. *EQ 1-10* beside
+  the EQ switch opens a numbered chooser for overlapping dots. Knobs 2-4 use the stand-ins for
+  bands 4-10 (see [faderlink](components/faderlink.md)). The full-size's fifth knob sends a 0.1833
+  step clamped to 0.1333-0.8667. The hub converts its direction to one band and returns that band's
+  centre to faderlink. The ten centres lie between 0.1625 and 0.8375.
+- **Saved mixes** [static]: all three defaults tables add the same flat bell filters, preserving
+  the first four frequencies. The screen's Reset covers all ten. A preset or snapshot with three or
+  four bands flattens the missing gains on that strip. Other strips keep their settings.
+- **Pending on both models**: check two-digit keys in the patched widget, EQ and channel preset
+  export, snapshot recall, restart, curve and touch in the sandbox and on the mixer. On the full-size,
+  turn from 1 through 10 and back slowly and rapidly. Check frequency, gain and Q on 1, 4, 5, 9 and
+  10, including a stereo strip and master. Compare flat, bypass and active sweeps on both sides.
+  Record headroom and dropouts with Spectrum on and every band boosted or cut. The XS measurements
+  for a fourth band in [dspserver](components/dspserver.md) predate ten bands.
 
 ## Headphones: solo and the computer send per headphone (#60)
 

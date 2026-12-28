@@ -101,6 +101,24 @@ test("knob stand-in: a jump no turn makes moves nothing", () => {
   assert.deepStrictEqual(hub.steps(), [1]);
 });
 
+test("full-size EQ selector: visit 1 through 10 and back without skipping, no pan writes", () => {
+  const send = { dlzmodLocal: true, dlzmodSio: true };
+  let at = 0.1625;
+  const get = (k) => k === "eqBand" ? at : undefined;
+  for (const direction of [1, -1]) {
+    for (let i = 1; i <= 10; i++) {
+      const msg = { eqBand: Math.min(0.8667, Math.max(0.1333, at + direction * 0.1833)) };
+      ctx.DLZMOD_ctlRemap(msg, { send }, get, false);
+      const index = direction > 0 ? Math.min(i, 9) : Math.max(0, 9 - i);
+      assert.deepStrictEqual(msg, { eqBand: 0.1625 + index * 0.075 });
+      at = msg.eqBand;
+    }
+  }
+  const tapped = { eqBand: 0.8375 };
+  ctx.DLZMOD_ctlRemap(tapped, { send: { dlzmodLocal: true } }, get, false);
+  assert.strictEqual(tapped.eqBand, 0.8375, "a screen can jump directly to band 10");
+});
+
 // #23: a level from faderlink goes to the channel its knob (XS) or fader (full-size) is set to
 test("controls: patch.py remaps a message before stock's key loop, on socket.io connections only", () => {
   const src = fs.readFileSync(path.join(INSTALL, "patch.py"), "utf8");

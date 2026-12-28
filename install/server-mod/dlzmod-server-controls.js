@@ -86,6 +86,7 @@ function DLZMOD_ctlLedOf(ch, what, get, idle) {
 function DLZMOD_ctlRemap(msg, conn, get = globalThis.getDataKey, lite = globalThis.isDLZLite) {
   try {
     if (!msg || typeof msg !== "object" || !DLZMOD_ctlLocalSio(conn)) return;
+    if (Number.isFinite(msg.eqBand)) DLZMOD_eqTurn(msg, get);
     const { moved, back, olds } = DLZMOD_ctlRemapTake(msg, get, !!lite);
     for (const key of olds) if (!(key in back) && get(key) !== undefined) back[key] = get(key);
     for (const [key, value] of moved) msg[key] = value;
@@ -93,6 +94,18 @@ function DLZMOD_ctlRemap(msg, conn, get = globalThis.getDataKey, lite = globalTh
   } catch (e) {
     console.error("dlzmod: controls:", e.message);
   }
+}
+
+// The full-size fifth knob steps by 0.1833, more than one band. Use its direction and send the
+// snapped position back to faderlink so the next click starts at that band's centre. Only local
+// socket.io turns pass here. A tap from the screen already has its exact position (DLZMOD_eqPosition).
+function DLZMOD_eqTurn(msg, get) {
+  const at = get("eqBand");
+  if (!Number.isFinite(at)) return;
+  const index = Math.round((at - 0.1625) / 0.075);
+  const next = Math.max(0, Math.min(9, index + Math.sign(msg.eqBand - at)));
+  msg.eqBand = 0.1625 + next * 0.075;
+  DLZMOD_ctlFaderSend({ eqBand: msg.eqBand });
 }
 
 // takes the keys of moved channel knobs or faders out of msg: what goes to the chosen channels

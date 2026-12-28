@@ -75,6 +75,18 @@ const logs = () => {
   return Object.assign(out, { stop: () => Object.assign(ctx.console, { log, error: err }) });
 };
 
+test("settings file: legacy EQ recalls are flat on omitted bands, round trips preserve all ten", () => {
+  const base = Object.fromEntries(Array.from({ length: 10 }, (_, i) => ["i.1.eq.b" + (i + 1) + ".gain", i - 5]));
+  base["i.0.eq.b10.gain"] = -6;
+  const file = { "i.1.eq.b1.gain": 2, "i.1.eq.b4.gain": 4, "i.1.eq.b10.gain": "bad" };
+  const merged = ctx.DLZMOD_settingsMerge(base, file);
+  assert.strictEqual(merged.state["i.0.eq.b10.gain"], -6);
+  assert.strictEqual(merged.state["i.1.eq.b4.gain"], 4);
+  for (let n = 5; n <= 10; n++) assert.strictEqual(merged.state["i.1.eq.b" + n + ".gain"], 0);
+  const saved = JSON.parse(JSON.stringify(base));
+  assert.deepStrictEqual(plain(ctx.DLZMOD_settingsMerge(merged.state, saved).state), base);
+});
+
 test("settings file: only keys this mixer has, of the same type and not excluded, come in; the lock stays", () => {
   const base = { lock: "1234", version: "9", "dlzmod.sleep": 0, "dlzmod.rta": 1, "dlzmod.updateSeen": "v1", a: 1, b: "x", c: true,
     d: null, e: [1], f: { g: 1 } };

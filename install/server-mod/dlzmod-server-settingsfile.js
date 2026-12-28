@@ -83,6 +83,15 @@ function DLZMOD_settingsMerge(base, file) {
       taken++;
     } else left.push(k);
   }
+  // Merging a three- or four-band export over a live mix must not retain the mix's extra boosts.
+  for (const k of Object.keys(file)) {
+    const strip = /^((?:[ipv]\.\d+\.|[sm]\.)eq\.)b1\.gain$/.exec(k);
+    if (!strip || !(k in base)) continue;
+    for (let n = 4; n <= 10; n++) {
+      const key = strip[1] + "b" + n + ".gain";
+      if (key in base && !Number.isFinite(file[key])) out[key] = 0;
+    }
+  }
   return { state: out, taken: taken, left: left };
 }
 

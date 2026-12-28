@@ -11,8 +11,8 @@
 //   the app mod gives that channel's EQ page (DLZMOD_rtaCode); the buffer cleared before the first
 //   tap, the analyser after the last; its meters as the VU group dlzmod.rta, with the app's bands
 // - Mackie's VU groups as they were
-// - #25: band 4 right after every band 3, the same block on the band's own keys, and nothing else on
-//   those keys. It changes Mackie's audio path on purpose, so the checks above run without it
+// - Bands 4-10 right after every band 3 on the same buffer, each on its own keys and nothing else
+//   on those keys. The checks above run without these extra filters.
 // - #60: each headphone's solo by its Hear Solo key, its computer send on its own USB pair; the
 //   checks above see those blocks put back as stock's
 // - #18: each mic into the ducking trigger buffer by its key, one AutoDuckSource on that buffer after
@@ -94,10 +94,10 @@ function run(file) {
 }
 
 const stock = run(stockFile), patched = run(patchedFile);
-const usesB4 = (b) => JSON.stringify(b.p).includes(".eq.b4.");
-const isB4 = (b) => b.type === "EqBand" && usesB4(b);
-const withB4 = patched.blocks;
-patched.blocks = withB4.filter((b) => !isB4(b));
+const usesExtraBand = (b) => /\.eq\.b(?:[4-9]|10)\./.test(JSON.stringify(b.p));
+const isExtraBand = (b) => b.type === "EqBand" && usesExtraBand(b);
+const withEq = patched.blocks;
+patched.blocks = withEq.filter((b) => !isExtraBand(b));
 
 let fail = 0;
 const check = (ok, what) => {
@@ -166,13 +166,14 @@ const nmic = stock.blocks.filter((b) => b.type === "AutoDuckSource").length;
 check(duckBad.length === 0, "ducking: taps and AutoDucks in the mod's form" + (duckBad.length ? ": " + duckBad.join(" ") : ""));
 check(nmic >= 2 && JSON.stringify(duckTaps.map((t) => t.i)) === JSON.stringify([...Array(nmic).keys()]),
   `ducking: each of the ${nmic} mics into the trigger buffer by its own key (${duckTaps.map((t) => t.i).join(" ")})`);
-// positions in patched.blocks, as the taps' and the AutoDucks' (band 4 left out); the taps there are
+// positions in patched.blocks, as the taps' and the AutoDucks' (extra bands left out); the taps there are
 // stock's sources again, so the mod's one is the one on its buffer, and the graph has no other
 const duckSrc = patched.blocks.map((b, at) => ({ b, at })).filter((x) => x.b.type === "AutoDuckSource" && x.b.buf === "dlzmodDuckKey");
 const lastTap = Math.max(...duckTaps.map((t) => t.at));
 const firstStrip = Math.min(...ducks.filter((d) => !d.key.startsWith("i.")).map((d) => d.at));
 const duckClear = patched.blocks.findIndex((b) => b.type === "Clear" && b.buf === "dlzmodDuckKey");
-check(withB4.filter((b) => b.type === "AutoDuckSource").length === 1 && duckSrc.length === 1 && duckSrc[0].b.p.enable === "@autoDucking"
+check(withEq.filter((b) => b.type === "AutoDuckSource").length === 1
+  && duckSrc.length === 1 && duckSrc[0].b.p.enable === "@autoDucking"
   && duckSrc[0].b.p.threshold === "DLZMOD_duckThreshold(@dlzmod.duck.threshold)"
   && duckSrc[0].at > lastTap && duckSrc[0].at < firstStrip && duckClear >= 0 && duckClear < Math.min(...duckTaps.map((t) => t.at)),
   "ducking: the trigger buffer cleared before the first tap, its one AutoDuckSource after the last mic, before the other strips");
@@ -185,7 +186,9 @@ check(withB4.filter((b) => b.type === "AutoDuckSource").length === 1 && duckSrc.
   if (fn) vm.runInContext(fn[0], s);
   const defaults = fn ? Object.keys(s.DLZMOD_duckKeys()) : [];
   const bound = new Set();
-  for (const b of withB4) for (const v of Object.values(b.p)) for (const m of String(v).matchAll(/@(dlzmod\.duck\.[0-9a-zA-Z._]*[0-9a-zA-Z_])/g)) bound.add(m[1]);
+  for (const b of withEq) for (const v of Object.values(b.p)) {
+    for (const m of String(v).matchAll(/@(dlzmod\.duck\.[0-9a-zA-Z._]*[0-9a-zA-Z_])/g)) bound.add(m[1]);
+  }
   const missing = [...bound].filter((k) => !defaults.includes(k));
   check(bound.size > 0 && missing.length === 0,
     `ducking: the ${bound.size} keys the graph binds all in the server's defaults` + (missing.length ? ": missing " + missing.join(" ") : ""));
@@ -203,23 +206,18 @@ function model0() {
   return ["s", ...pl, ...vi];
 }
 
-// #25 band 4: follows each band 3 at once, the same block with b3 -> b4
-function checkB4() {
-  const twin = (b) => JSON.parse(JSON.stringify(b).replace(/\.eq\.b3\./g, ".eq.b4."));
-  const b3s = withB4.filter((b) => b.type === "EqBand" && JSON.stringify(b.p).includes(".eq.b3."));
-  const followed = withB4.every((b, i) => {
-    if (!b3s.includes(b)) return true;
-    try {
-      assert.deepStrictEqual(withB4[i + 1], twin(b));
-      return true;
-    } catch (e) {
-      console.log(`      no band 4 after ${JSON.stringify(b)}`);
-      return false;
+// Compare whole blocks, including bypass, stereo sides and every duplicate master path.
+function checkEqBands() {
+  const thirds = withEq.filter((b) => b.type === "EqBand" && JSON.stringify(b.p).includes(".eq.b3."));
+  for (let n = 4; n <= 10; n++) {
+    for (const third of thirds) {
+      const expected = JSON.parse(JSON.stringify(third).replace(/\.eq\.b3\./g, ".eq.b" + n + "."));
+      const at = withEq.indexOf(third) + n - 3;
+      assert.deepStrictEqual(withEq[at], expected, "band " + n + " after " + JSON.stringify(third));
     }
-  });
-  check(b3s.length > 0 && followed, `band 4: right after each of the ${b3s.length} band 3 blocks, the same block on its own keys`);
-  check(withB4.filter(isB4).length === b3s.length, "band 4: no other block of it");
-  check(withB4.filter(usesB4).length === b3s.length, "band 4: nothing else reads its keys");
+  }
+  check(thirds.length > 0 && withEq.filter(usesExtraBand).length === 7 * thirds.length,
+    "EQ: seven extra filters in order on each of " + thirds.length + " paths, no other readers");
 }
 
 // The robot voice: per mic with Mackie's voice effect (one disguise Vocoder each), right after that
@@ -294,7 +292,8 @@ function checkB4() {
       if (!sane || JSON.stringify(got) !== JSON.stringify(want)) bad.push(`mic ${i}, fx.ch ${fxch}, on ${enabled}, mode ${mode}, pitch ${pitch}: ${JSON.stringify(got)}`);
     }
   }
-  check(mics.length >= 2 && bad.length === 0 && withB4.filter(isRobot).length === 6 * mics.length && !stock.blocks.some(isRobot),
+  check(mics.length >= 2 && bad.length === 0 && withEq.filter(isRobot).length === 6 * mics.length
+    && !stock.blocks.some(isRobot),
     `robot voice: the comb filter on each of the ${mics.length} mics after the voice effect, only in robot mode on the fx mic, delay, feedback and trim by size, high-pass before and high shelf after`
     + (bad.length ? ": " + bad.slice(0, 3).join("; ") : ""));
   patched.blocks = patched.blocks.filter((b) => !isRobot(b));
@@ -534,13 +533,13 @@ const ours = (b) => writes(b).some((w) => OWN.has(w)) || String(b.p.vu || "").st
   // copy of the cycle before, one read after it the buffer itself; the copies made after both blocks
   {
     const evRaw = evalIn(patched.ctx, true);
-    const at = (type) => withB4.findIndex((b) => b.type === type);
+    const at = (type) => withEq.findIndex((b) => b.type === type);
     const writer = { mediaPlayer: at("StereoPlayer"), ndiL: at("NDIInputStereo") };
     const held = { mediaPlayer: ["dlzmodHeldMediaL", "dlzmodHeldMediaR"], ndiL: ["dlzmodHeldNdiL", "dlzmodHeldNdiR"] };
     const live = { mediaPlayer: ["mediaPlayer", "mediaPlayerR"], ndiL: ["ndiL", "ndiR"] };
     const bad = [];
     let readers = 0, early = 0;
-    withB4.forEach((b, i) => {
+    withEq.forEach((b, i) => {
       if (b.type !== "DCFilter" || !/DLZMOD_(srcBuf|padSrcIn)\(/.test(String(b.p.src))) return;
       readers++;
       const side = +/,\s*([01]),\s*@btStatus/.exec(b.p.src)[1];
@@ -554,7 +553,7 @@ const ours = (b) => writes(b).some((w) => OWN.has(w)) || String(b.p.vu || "").st
         if (got !== "buffer:" + want) bad.push(`${b.buf} at ${i} on ${src}: ${got}, not ${want}`);
       }
     });
-    const copies = withB4.map((b, i) => ({ b, i })).filter((x) => x.b.type === "CopyFrom" && x.b.buf in HELD);
+    const copies = withEq.map((b, i) => ({ b, i })).filter((x) => x.b.type === "CopyFrom" && x.b.buf in HELD);
     const copiesOk = copies.length === 4 && copies.every((x) => x.i > Math.max(writer.mediaPlayer, writer.ndiL)
       && x.b.p.src === "buffer:" + HELD[x.b.buf]);
     check(readers > 0 && bad.length === 0 && copiesOk,
@@ -719,6 +718,6 @@ delete rest["smp.gain"];
 delete rest["dlzmod.lim"];
 check(JSON.stringify(rest) === JSON.stringify(stock.vus), `Mackie's ${Object.keys(stock.vus).length} VU groups as they were`);
 
-checkB4();
+checkEqBands();
 
 process.exit(fail);

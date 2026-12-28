@@ -77,8 +77,8 @@ below. Most start as stock: turn on what you want; the few that are on from the 
 
 - Meters before the fader, after it, or both, with yellow and red zones and a dB scale *(Display)*
 - Hide the header bar for more room; messages still show for a moment *(Display)*
-- The sound of the channel behind its EQ curve (the Spectrum switch), and a fourth EQ band on every
-  channel *(Channel, EQ)*
+- The sound of the channel behind its EQ curve (the Spectrum switch), and ten parametric bands on every
+  channel with EQ. Tap *EQ 1-10* to choose a band when dots overlap *(Channel, EQ)*
 - A high-contrast look, your own background and your own colour for the faders, meters and what is
   selected *(Colors)*
 - Sleep mode: screen and lights off while the sound keeps running, from a button, a pad or after a

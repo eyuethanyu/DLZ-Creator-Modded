@@ -2,13 +2,28 @@
 const assert = require("assert");
 const { test, ctx } = require("./harness");
 
-test("eq band 4: a snapshot without it means the band flat, per channel", () => {
+test("EQ: a snapshot leaves missing bands flat per channel", () => {
   const snap = { "i.0.eq.b1.gain": 2, "m.eq.b1.gain": 1, "s.eq.b1.gain": 0, "s.eq.b4.gain": 6, "i.0.mix": 1, "x.eq.b1.gain": 3 };
   ctx.DLZMOD_snapEq(snap);
   assert.strictEqual(snap["i.0.eq.b4.gain"], 0);
   assert.strictEqual(snap["m.eq.b4.gain"], 0);
   assert.strictEqual(snap["s.eq.b4.gain"], 6, "a snapshot with band 4 keeps it");
-  assert.strictEqual(Object.keys(snap).length, 8, "nothing else is added");
+  for (const channel of ["i.0", "m", "s"]) {
+    for (let n = 5; n <= 10; n++) assert.strictEqual(snap[channel + ".eq.b" + n + ".gain"], 0);
+  }
+  assert.strictEqual(Object.keys(snap).length, 26, "nothing else is added");
+  snap["s.eq.b10.gain"] = 3;
+  snap["m.eq.b5.gain"] = NaN;
+  snap["m.eq.b10.freq"] = "bad";
+  snap["m.eq.b10.gain"] = -3;
+  ctx.DLZMOD_snapEq(snap);
+  assert.strictEqual(snap["m.eq.b5.gain"], 0);
+  assert.strictEqual(snap["m.eq.b10.gain"], 0);
+  assert.ok(!("m.eq.b10.freq" in snap));
+  assert.strictEqual(snap["s.eq.b10.gain"], 3);
+  const saved = JSON.parse(JSON.stringify(snap));
+  ctx.DLZMOD_snapEq(saved);
+  assert.deepStrictEqual(saved, snap, "ten-band snapshot round trip");
 });
 
 test("headphones: a snapshot without Hear Solo means stock's solo, on headphone 1 only (#60)", () => {
