@@ -84,7 +84,8 @@ test("EQ import: destinations follow the model, slot and user rename, timeout re
     assert.strictEqual(latest().target, "headphones");
     assert.strictEqual(latest().jack, lite ? 1 : 3);
     assert.strictEqual(p.slots.visible, true);
-    respond({ ...preview, nameError: "Shorten profile name" });
+    respond({ ...preview, nameError: "Invalid preset name. Rename it before saving.", token: "" });
+    assert.strictEqual(p.rename.visible, true);
     assert.strictEqual(p.save.visible, false);
     p.slots.onPress();
     assert.strictEqual(latest().slot, 2);

@@ -114,7 +114,11 @@ test("EQ import: only safe native keys, check every tuple, flatten all missing b
   const out = parse(json, "channel", "Old.json").convert();
   assert.strictEqual(out["b1.freq"], 125);
   assert.strictEqual(out["b10.gain"], 0);
-  assert.strictEqual(parse(json.replace('bypass":0', 'bypass":1'), "master", "Off.json").active, 0);
+  const off = json.replace('bypass":0', 'bypass":1');
+  assert.throws(() => parse(off, "master", "Off.json"), /flatten/);
+  const flat = parse(off.replace("-2,", "0,"), "master", "Off.json");
+  assert.strictEqual(flat.active, 0);
+  assert.strictEqual(flat.convert()["b1.gain"], 0);
   assert.throws(() => parse(json, "headphones", "Test.json"), /channel/);
   for (const bad of ["null", "[]", "{}", "broken", '{"b1.freq":1e999}', json.replace("125", '"125"'),
     json.replace("bell", "shelf"), json.replace('bypass":0', 'bypass":7'), json.replace('slope":12', 'slope":48'),
@@ -260,7 +264,9 @@ test("EQ import: stale source and stale or unconfirmed destination cannot overwr
   assert.ok(!view.conflict);
   assert.ok((await save()).ok);
   assert.deepStrictEqual(ls(p.user), ["CHANNEL.json", "Renamed.json"]);
-  assert.strictEqual((await p.message({ ...args, name: "../Danger" })).ok, false);
+  const invalid = await p.message({ ...args, name: "../Danger" });
+  assert.ok(invalid.nameError && !invalid.token);
+  assert.strictEqual((await p.message({ ...args, name: "../Danger", op: "save" })).ok, false);
 });
 
 test("EQ import: rename a long source and refuse concurrent stock EQ edits while publishing", async () => {
@@ -373,8 +379,16 @@ test("EQ import: headphones use only the confirmed named slot on both models, wi
     assert.match((await p.message(save)).text, /verified/);
     assert.strictEqual(p.keys[slot], old);
     p.set = (k, val) => (p.keys[k] = val);
-    p.save = async () => false;
+    let disk = old, attempts = 0;
+    p.save = async () => {
+      disk = p.keys[slot];  // Simulate a completed rename followed by a failed sync.
+      return ++attempts === 2;
+    };
     assert.match((await p.message(save)).text, /busy or failed/);
+    assert.strictEqual(disk, old);
+    assert.strictEqual(attempts, 2);
+    p.save = async () => false;
+    assert.match((await p.message(save)).text, /uncertain/);
     assert.strictEqual(p.keys[slot], old);
     p.save = async () => {
       p.keys[slot] = "another editor";

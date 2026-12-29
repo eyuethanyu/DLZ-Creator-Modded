@@ -48,8 +48,15 @@ async function DLZMOD_eqPreview(dir, args, o) {
   const parsed = DLZMOD_eqImport(file, source, args.target);
   const { target, preamp, filters, warning, disabled, active } = parsed;
   const name = args.name === undefined ? parsed.name : args.name;
-  DLZMOD_eqImportName(typeof name === "string" ? name + ".json" : null, true);
   const preview = { name, target, preamp, filters, warning, disabled, active, conflict: false, existing: "", token: "" };
+  try {
+    DLZMOD_eqImportName(typeof name === "string" ? name + ".json" : null, true);
+  } catch (e) {
+    if (typeof name !== "string") throw e;
+    preview.name = parsed.name;
+    preview.nameError = "Invalid preset name. Rename it before saving.";
+    return { preview };
+  }
   if (Buffer.byteLength("presets/eq/" + name + ".json") > 100) {
     preview.nameError = "Preset name is too long. Rename it before saving.";
     return { preview };
@@ -162,7 +169,12 @@ async function DLZMOD_eqSaveSlot(dest, a, name, values, o) {
     if (!o.save || !(await o.save())) throw Error("Settings save busy or failed. Verify the slot before retrying.");
     if (get(dest.key) !== raw) throw Error("Slot changed while saving. Check the profile.");
   } catch (e) {
-    if (get(dest.key) === raw) set(dest.key, dest.before || "");
+    // The hub may have renamed its state before a failed flush. Persist the
+    // prior slot again, unless another editor already owns the new value.
+    if (get(dest.key) === raw) {
+      set(dest.key, dest.before || "");
+      if (!o.save || !(await o.save())) throw Error("Save busy or failed. Restart value uncertain. Check the slot.");
+    }
     throw e;
   }
 }

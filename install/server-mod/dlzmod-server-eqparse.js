@@ -105,6 +105,8 @@ function DLZMOD_eqImportNative(name, text, target) {
     const band = DLZMOD_eqImportBand(row.freq, row.gain, row.q, key);
     if ("type" in row && row.type !== "bell") throw Error(key + "type: only bell is supported");
     if ("bypass" in row && ![0, 1].includes(row.bypass)) throw Error(key + "bypass must be 0 or 1");
+    // The stock graph skips only zero gain. A bypass flag alone would still sound on recall.
+    if (row.bypass && row.gain !== 0) throw Error(key + "bypass: flatten the disabled band to 0 dB first");
     if ("slope" in row && row.slope !== 12) throw Error(key + "slope must be 12");
     for (const [field, value] of Object.entries(row)) values[key + field] = value;
     if (row.bypass) disabled.push(index);
