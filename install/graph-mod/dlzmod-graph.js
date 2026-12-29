@@ -548,3 +548,90 @@ function DLZMOD_limiter(outs) {
     outs[1], {type: 'MaxMeter', vu: 'dlzmodLimOut', threshold: VU_THRESHOLD},
   ]
 }
+
+// A physical headphone's left and right converters have their own TDM slots. Identify the jack
+// from the mod's Hear Solo copy in the headphone loop, before adding any blocks. The XS uses two
+// pairs, the full-size four (its master is on cout). Require an exact match on both sides so a
+// graph revision cannot send the filters to a shared work buffer or a digital output.
+function DLZMOD_hpFinish(list, outs) {
+  globalThis.DLZMOD_hpMapped = false
+  if (!Array.isArray(outs)) return []
+  const found = []
+  function visit(items, current) {
+    for (const b of items) {
+      if (Array.isArray(b)) visit(b, current)
+      else if (b && !b.type) current = b
+      else if (b && b.type === 'CopyFrom') {
+        const match = /@a\.([0-3])\.dlzmodSolo/.exec(b.src)
+        if (match) found.push([Number(match[1]), b.buf || current])
+      }
+    }
+  }
+  visit(list, null)
+  if (found.length !== 4 && found.length !== 8) return []
+  const result = []
+  for (let n = 0; n < found.length; n++) {
+    const [jack, output] = found[n]
+    if (jack !== Math.floor(n / 2) || !output || output !== outs[8 * jack + 4 * (n % 2)]) return []
+    result.push(DLZMOD_hpChain(output, jack))
+  }
+  globalThis.DLZMOD_hpMapped = true
+  return result
+}
+
+// Hand the screen a positive indication that this graph really installed the correction.
+// Reuse an existing meter. Sending an extra VU group costs no extra block or audio tap.
+function DLZMOD_hpStatus() {
+  return globalThis.DLZMOD_hpMapped ? {'dlzmod.hp': ['dlzmodLimIn']} : {}
+}
+
+// The whole graph has already made the USB, NDI and recording copies. Only this side's
+// physical output is current in the nested list, with the same bindings as its other side.
+function DLZMOD_hpChain(out, jack) {
+  const key = '@dlzmod.hp.' + jack + '.'
+  const param = n => `DLZMOD_hpValue(${key}live,${jack},${n})`
+  const blocks = [out, {type: 'Gain', gain: param(1)}]
+  for (let i = 2; i < 32; i += 3) {
+    blocks.push({
+      type: 'EqBand', kind: T_PEAK, bypass: `!${param(0)} || !${param(i + 1)}`,
+      freq: param(i), gain: param(i + 1), q: param(i + 2),
+    })
+  }
+  blocks.push({type: 'Gain', gain: `DLZMOD_hpFade(${key}fade)`})
+  return blocks
+}
+
+// Parse once per change, outside the audio loop. Reject the whole curve if any value is
+// missing or outside the UI range. A broken profile must also bypass the preamp.
+function DLZMOD_hpValue(raw, jack, index) {
+  const cache = globalThis.DLZMOD_hpCache || (globalThis.DLZMOD_hpCache = [])
+  if (!cache[jack] || cache[jack].raw !== raw) {
+    let values = null
+    if (typeof raw === 'string' && raw.length <= 1024 && raw) {
+      try {
+        const v = JSON.parse(raw)
+        if (DLZMOD_hpValid(v) && v[0]) values = v
+      } catch (e) {
+        // Invalid JSON from a saved state means bypass.
+      }
+    }
+    cache[jack] = {raw, values}
+  }
+  const v = cache[jack].values
+  if (v) return v[index]
+  if (index < 2) return 0
+  return [1000, 0, 1][(index - 2) % 3]
+}
+
+function DLZMOD_hpValid(v) {
+  if (!Array.isArray(v) || v.length !== 32 || !v.every(Number.isFinite)) return false
+  if ((v[0] !== 1 && v[0] !== 0) || v[1] < -30 || v[1] > 0) return false
+  for (let k = 2; k < 32; k += 3) {
+    if (v[k] < 20 || v[k] > 20000 || Math.abs(v[k + 1]) > 6 || v[k + 2] < 0.1 || v[k + 2] > 15) return false
+  }
+  return true
+}
+
+function DLZMOD_hpFade(value) {
+  return Number.isFinite(value) && value <= 0 && value >= -90 ? value : 0
+}

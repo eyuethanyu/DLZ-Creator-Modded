@@ -114,6 +114,8 @@ below. Most start as stock: turn on what you want; the few that are on from the 
 
 ### Headphones
 
+- Set the stereo ten-band EQ for each headphone, with a preamp, bypass and four named profiles
+  per jack *(headphone page, EQ)*
 - Choose per headphone whether it hears solo *(headphone page, Hear Solo)*
 - Every headphone mix to the computer at the same time, on its own USB channels: headphone 1 on 3-4
   as stock, 2 on 5-6 (3-4 before), on the full-size 3 on 7-8 and 4 on 9-10 *(headphone page, Send to USB)*

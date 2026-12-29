@@ -556,7 +556,7 @@ APP_PATCHES = [
         # with every VU message
         "eq spectrum, limiter: their levels",
         "function parseVuData(t){function e(e,i){",
-        "function parseVuData(t){DLZMOD_rtaVu(t);DLZMOD_limVu(t);function e(e,i){",
+        "function parseVuData(t){DLZMOD_rtaVu(t);DLZMOD_limVu(t);DLZMOD_hpVu(t);function e(e,i){",
     ),
     (
         # the master's gate (Mackie's own, hidden for the master): Strip.haveGate
@@ -859,7 +859,7 @@ APP_PATCHES = [
         "headphones: the Hear Solo switch",
         "this.enabled=(!t||this.value)&&Data.get(\"settings.ndi.mode\")>0}}),this.bclrs=[]",
         "this.enabled=(!t||this.value)&&Data.get(\"settings.ndi.mode\")>0}}),"
-        "this.dlzmodSolo=DLZMOD_hpSoloSwitch(this,e),this.bclrs=[]",
+        "this.dlzmodSolo=DLZMOD_hpSoloSwitch(this,e),this.dlzmodEq=DLZMOD_hpButton(this,e),this.bclrs=[]",
     ),
     (
         "headphones: each sends to the computer on its own",
@@ -871,7 +871,7 @@ APP_PATCHES = [
         "headphones: the page's headphone",
         'this.sw.setKey(e+"send2usb"),',
         'this.sw.setKey(e+"send2usb"),this.swLabel=DLZMOD_hpUsbLabel(t),'
-        'this.dlzmodSolo.setKey(e+"dlzmodSolo"),',
+        'this.dlzmodEq.jack=Number(e.split(".")[1]),this.dlzmodSolo.setKey(e+"dlzmodSolo"),',
     ),
     (
         "headphones: the Hear Solo label",
@@ -1431,7 +1431,7 @@ SERVER_PATCHES = [
         # (DLZMOD_releaseWatch), and the USB stick From USB Stick... copies from
         'a=e();a.use(DLZMOD_noOrig);a.use(DLZMOD_tabIcon);a.use(DLZMOD_remoteHttp);'
         'a.use(DLZMOD_recHttp((()=>[ce("sd"),ce("usb")])));a.use(DLZMOD_updateUpload((()=>ce("sd"))));'
-        'DLZMOD_bootlogCopy((()=>ce("sd")));DLZMOD_releaseWatch((()=>ce("sd")),6e4,(()=>ce("usb")));DLZMOD_sleepStart();'
+        'DLZMOD_bootlogCopy((()=>ce("sd")));DLZMOD_releaseWatch((()=>ce("sd")),6e4,(()=>ce("usb")));DLZMOD_sleepStart();DLZMOD_hpStart();'
         'return a.get("/app.js",',
     ),
     (
@@ -1484,6 +1484,7 @@ SERVER_PATCHES = [
         "DLZMOD_RELEASE(e,t,a,i){DLZMOD_release(e,i)},"
         # the picker's More... asks for the icons' names, from any client; answers to the sender only (i)
         "DLZMOD_ICONS(e,t,a,i){DLZMOD_icons(e,i)},"
+        "DLZMOD_HP_EQ(e){DLZMOD_hpChange(e)},"
         # Sleep Now and the screen's touches for the idle timer, from the mixer's own screen (i)
         "DLZMOD_SLEEP(e,t,a,i){DLZMOD_sleepCommand(e,i)},"
         "async FIRMWARE_UPDATE_SUCCESS_OK(){",
@@ -1537,7 +1538,7 @@ SERVER_PATCHES = [
     (
         "ducking: its settings in the state",
         'e["settings.rec.autoDucking"]=0,',
-        'e["settings.rec.autoDucking"]=0,DLZMOD_duckDefaults(e),',
+        'e["settings.rec.autoDucking"]=0,DLZMOD_duckDefaults(e),DLZMOD_hpDefaults(e),',
         2,
     ),
     (
@@ -1604,7 +1605,7 @@ GRAPH_SPECTRUM_PATCHES = [
     (
         "eq spectrum, limiter: their meters as the VU groups dlzmod.rta and dlzmod.lim",
         "configureVU({\n",
-        "configureVU({\n    'dlzmod.rta': DLZMOD_rtaMeters(),\n    'dlzmod.lim': DLZMOD_limMeters(),\n",
+        "configureVU({\n    'dlzmod.rta': DLZMOD_rtaMeters(),\n    'dlzmod.lim': DLZMOD_limMeters(),\n    ...DLZMOD_hpStatus(),\n",
     ),
     (
         # the master's gate: Mackie's own block, commented out in the graph (its keys m.gate.*
@@ -1665,7 +1666,9 @@ GRAPH_SPECTRUM_PATCHES = [
         # reads them before they are filled (DLZMOD_srcHold)
         "sources: the media player and NDI held for the next cycle",
         "\ngraph.push(DLZMOD_rtaAnalyser())\n",
-        "\ngraph.push(DLZMOD_srcHold())\ngraph.push(DLZMOD_rtaAnalyser())\n",
+        "\ngraph.push(DLZMOD_srcHold())\n"
+        "graph.push(DLZMOD_hpFinish(graph, typeof aout === 'undefined' ? [] : aout))\n"
+        "graph.push(DLZMOD_rtaAnalyser())\n",
     ),
 ]
 

@@ -131,7 +131,7 @@ function DLZMOD_eqOld(v) {
 // ducking keys come from the server's own defaults (patch.py) and are added here for the app
 function DLZMOD_initKeys() {
   DLZMOD_limConv();
-  Object.entries(Object.assign({}, DLZMOD_keys(), DLZMOD_duckKeys())).forEach(([k, v]) => {
+  Object.entries(Object.assign({}, DLZMOD_keys(), DLZMOD_duckKeys(), DLZMOD_hpKeys())).forEach(([k, v]) => {
     if (Data.has(k)) return;
     const conv = Data.convIn && Data.convIn[k];   // the hub's unit -> the screen's 0..1
     Data.data[k] = conv ? conv(v) : v;

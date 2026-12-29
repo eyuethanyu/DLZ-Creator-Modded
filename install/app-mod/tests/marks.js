@@ -19,7 +19,7 @@ test("marks and labels on Mackie's pages: Spectrum, the SD card's note, Hear Sol
   // the headphone page's Hear Solo label above its switch, the mark left of it
   const solo = canvasLog();
   const sw = { x: 826, y: 287, geomCenterX: () => 860, geomCenterY: () => 309 };
-  ctx.DLZMOD_hpSoloLabel({ dlzmodSolo: sw }, solo);
+  ctx.DLZMOD_hpSoloLabel({ dlzmodSolo: sw, dlzmodEq: sw }, solo);
   assert.deepStrictEqual(solo.texts.map((x) => x.slice(0, 3)), [["Hear\nSolo", 860, 275]]);
   assert.deepStrictEqual(marksOf(solo), [[814, 309]]);
   const noSolo = canvasLog();

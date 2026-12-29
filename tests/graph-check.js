@@ -112,12 +112,20 @@ const check = (ok, what) => {
 // checked and put back as stock's for the checks below
 const SOLO = /\(\(@a\.(\d+)\.dlzmodSolo && \(/;
 const SEND = /^@a\.(\d+)\.send2usb && !@settings\.rec\.toComputer\? usbOuts\[(\d+)\] : temp$/;
-const hpSolo = [], hpSend = [];
+// At the end of the graph every mix, intercom, level, mute, tone and digital copy has
+// already run. Require the exact solo destinations before accepting the physical EQ.
+const hpProcessing = (b) => JSON.stringify(b.p).includes("@dlzmod.hp.");
+const beforeHp = patched.blocks;
+const hpChains = beforeHp.filter(hpProcessing);
+const firstHp = beforeHp.findIndex(hpProcessing);
+patched.blocks = patched.blocks.filter((b) => !hpProcessing(b));
+const hpSolo = [], hpSend = [], hpOutputs = [];
 patched.blocks = patched.blocks.map((b) => {
   const p = Object.assign({}, b.p);
   let m;
   if (b.type === "CopyFrom" && (m = SOLO.exec(p.src || ""))) {
     hpSolo.push(+m[1]);
+    hpOutputs.push(b.buf);
     p.src = p.src.replace(SOLO, `(((${m[1]} == 0) && (`);
   } else if (b.type === "CopyTo" && (m = SEND.exec(p.dest || ""))) {
     const hp = +m[1], slot = +m[2];
@@ -132,6 +140,32 @@ check(nhp >= 2 && JSON.stringify(hpSolo) === JSON.stringify(pairs(nhp)),
   `headphones: solo on each of the ${nhp} by its Hear Solo, left and right (${hpSolo.join(" ")})`);
 check(JSON.stringify(hpSend) === JSON.stringify(pairs(nhp).map((i, k) => [i, 2 + 2 * i + (k % 2)])),
   `headphones: each computer send on its own USB pair (${hpSend.map(([i, s]) => `${i + 1}:${s + 1}`).join(" ")})`);
+
+// The XS feeds its master from slots 16 and 20. A full-size has two more headphone
+// pairs and a separate master. Nothing else may read or write a corrected side afterwards.
+{
+  const physical = (nhp === 2 ? [0, 4, 8, 12] : [0, 4, 8, 12, 16, 20, 24, 28]).map((s) => "aout" + s);
+  check(JSON.stringify(hpOutputs) === JSON.stringify(physical),
+    "headphones: master and custom solo selector reaches each DAC pair " + hpOutputs.join(" "));
+  check(firstHp >= 0 && hpChains.length === physical.length * 12 &&
+    beforeHp.slice(firstHp, firstHp + hpChains.length).every(hpProcessing) &&
+    beforeHp.slice(firstHp + hpChains.length).every((b) => !physical.includes(b.buf) &&
+      !physical.some((s) => JSON.stringify(b.p).includes('"buffer:' + s + '"'))),
+  "headphones: all corrections together after every digital send, setup tone and recording tap");
+  for (const [n, dest] of physical.entries()) {
+    const jack = n >> 1, k = "@dlzmod.hp." + jack + ".";
+    const v = (j) => "DLZMOD_hpValue(" + k + "live," + jack + "," + j + ")";
+    const chain = hpChains.slice(12 * n, 12 * n + 12);
+    const eq = chain.slice(1, 11);
+    check(chain.length === 12 && chain.every((b) => b.buf === dest) &&
+      chain[0].type === "Gain" && chain[0].p.gain === v(1) &&
+      chain[11].type === "Gain" && chain[11].p.gain === "DLZMOD_hpFade(" + k + "fade)" &&
+      eq.every((b, i) => b.type === "EqBand" && b.p.kind === 0 && b.p.freq === v(2 + 3 * i) &&
+        b.p.gain === v(3 + 3 * i) && b.p.q === v(4 + 3 * i) &&
+        b.p.bypass === "!" + v(0) + " || !" + v(3 + 3 * i)),
+    "headphones: linked trim, ten peaks and transition gain only on " + dest);
+  }
+}
 
 // #18 ducking: each mic into the trigger buffer (dlzmodDuckKey) by its trigger key, where stock has
 // its one AutoDuckSource (mic 1); one AutoDuckSource on that buffer after the last mic, before any
@@ -734,6 +768,8 @@ const rest = Object.assign({}, patched.vus);
 delete rest["dlzmod.rta"];
 delete rest["smp.gain"];
 delete rest["dlzmod.lim"];
+check(JSON.stringify(rest["dlzmod.hp"]) === JSON.stringify(["dlzmodLimIn"]), "matched headphone output EQ advertised");
+delete rest["dlzmod.hp"];
 check(JSON.stringify(rest) === JSON.stringify(stock.vus), `Mackie's ${Object.keys(stock.vus).length} VU groups as they were`);
 
 checkEqBands();

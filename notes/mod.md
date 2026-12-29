@@ -304,6 +304,66 @@ the page in the sandbox (XS and full-size) [static]; sound not heard on a mixer 
   on, and its label names the pair (`DLZMOD_hpUsbLabel`). Who used headphone 2's send before now
   finds it on USB 5/6. Send to NDI stays one headphone at a time (one NDI output).
 
+## Headphone EQ and saved profiles
+
+[static] On PageAux open **EQ** beside Hear Solo. Check the headphone number, select one of ten
+bands and tap the middle value to type or step with the buttons. Both sides share each peak.
+Preamp runs from −30 to 0 dB, before the bands. The frequency range is 20–20,000 Hz, Q 0.1–15
+and the headphone gain range ±6 dB per band. Boosts can add up even across bands. Lower the
+preamp and start with the physical level down. Flat resets the draft to bypass and 0 dB preamp.
+**Apply** makes the draft active on this jack. Close discards it. EQ bypass removes both preamp
+and filters. Save as names and writes the selected slot (1–4) for just this jack. Recall edits
+the draft only. Apply to use the recalled settings.
+
+[static] The server keeps a live curve and four slots per jack in the global hub state
+(`dlzmod.hp.N.live` and `dlzmod.hp.N.1` through `.4`). Existing state gets bypassed defaults.
+A live curve is one JSON array with on/off, trim and ten frequency/gain/Q triples. Unknown or
+invalid curves bypass, a missing or bad slot cannot replace a working curve. These settings
+follow the mixer across restarts. Snapshot recall skips this namespace. A transition steps
+the jack's final gain down, swaps all parameters at −90 dB, holds for 45 ms and steps back up.
+The server owns this sequence, which still finishes if a browser leaves. A later Apply during
+the change waits for the current ramp. The hub clears an interrupted fade at startup.
+A settings import checks each named slot
+and active profile, skips invalid entries, and sends valid changes through the same jack ramp.
+The hub holds a state save until the final gain returns to 0 dB. A backup restores the listener
+profiles, while a mix snapshot leaves them alone.
+
+[static] When its destination check passes, the graph adds correction on the headphone DAC pairs
+only, after all stock graph operations and before the separate spectrum analyser.
+
+[guess] The physical channels should receive the result
+of the selected master or custom pre/post mix, intercom selection, Hear Solo, mute, level and
+setup tone. Computer send, NDI, recording and master mix copies have already taken their input.
+No extra buffer is introduced. Each side has two gains and ten peak filters, skipping zero-gain
+bands. That is 96 blocks for four jacks on full-size and 48 for two on XS. The channel EQ switch
+has no binding here. Correction also applies to setup audio already in the physical buffer.
+
+[guess] Confirm against both stock graphs before use. The XS destination order comes from the
+[mixer graph map](components/mixergraph.md). The additional full-size slots 16/20 and 24/28 are
+inferred. `DLZMOD_hpFinish` requires the expected Hear Solo destinations or skips the correction.
+A graph with the chain sends the extra VU group `dlzmod.hp`. Without a recent group the
+editor reports that EQ is unavailable on open or Apply. `tests/graph-check.js` checks the
+match and the final block order. Confirm on both authorized bundles that `configureVU` runs
+after the output list is complete, that sharing the limiter input meter works, and that both
+the mixer screen and a paired browser receive this group even during silence. Verify UI fit, persistence,
+profile switching and gain measurements separately. Recheck the order of master-follow,
+pre/post, solo, mute, intercom and setup tone on both models with simultaneous USB sends.
+Confirm that correction reaches every physical jack and stays out of every digital tap.
+
+[guess] Pending measurements for this feature on both models. Record model, firmware, commit
+and routing. Begin with headphones disconnected and levels down. At each jack use a properly
+attenuated stereo line capture and a low-level sweep. Compare enabled and bypassed, first with
+one peak at 1 kHz, −6 dB, Q 1 and trim 0. Require −6 ±0.5 dB on both sides. Repeat with two
+different centre frequencies on two jacks simultaneously and with trim alone. Check each other
+jack and the main against their own baselines (within 0.5 dB), and USB, NDI and recordings.
+Check bypass and profile switching at low levels for clicks. Verify the ten bands and the saved
+curves after restart, and again after snapshot recall. An impulse comparison on a common clock
+must show no extra 128-sample block at 48 kHz. Report uncertainty separately from filter phase.
+Compare three 30 s runs each against stock routing with the spectrum running, processing off,
+typical curves and every band active on every jack. Include channel EQ if present. Measure mean
+and worst free time per block using [dev/dsp-headroom.sh](../dev/dsp-headroom.sh). Reboot after
+instrumentation and check the signal again. Require ≥15% free on the worst block and no dropouts.
+
 ## Ducking: which mics, which strips, how deep and how fast (#18)
 
 Stock, mic 1 is the only trigger (-25 dB) and every other strip ducks by -15 dB, with nothing
