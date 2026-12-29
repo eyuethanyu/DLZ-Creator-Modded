@@ -692,7 +692,7 @@ function DLZMOD_oscStatus() {
 // pair. Don't assume the XS main, which shares its indices with HP3 on a
 // full-size, means the same thing in both graphs.
 function DLZMOD_oscOutputs(flat, outs, main, codec) {
-  if (!Array.isArray(outs) || !Array.isArray(codec) || !Array.isArray(main)) return null
+  if (![outs, codec, main].every(Array.isArray)) return null
   const meters = flat.filter(({b}) => b.type === 'MaxMeter' && b.vu === 'dlzmodLimIn')
   const jacks = flat.filter(({b}) => b.type === 'CopyFrom' && /@a\.[0-3]\.dlzmodSolo/.test(b.src))
   if (meters.length !== 2 || ![4, 8].includes(jacks.length)) return null
@@ -703,6 +703,11 @@ function DLZMOD_oscOutputs(flat, outs, main, codec) {
   if (!DLZMOD_oscPhysical(pairs, outs, codec) || !DLZMOD_oscMaster(flat, meters, master, outs.concat(codec))) {
     return null
   }
+  if (!DLZMOD_oscJacks(jacks, pairs, flat)) return null
+  return {meters, pairs}
+}
+
+function DLZMOD_oscJacks(jacks, pairs, flat) {
   for (const [n, side] of jacks.entries()) {
     const jack = Math.floor(n / 2)
     if (side.out !== pairs[jack + 1][n % 2] || !side.b.src.includes(`@a.${jack}.dlzmodSolo`)) return null
@@ -710,7 +715,7 @@ function DLZMOD_oscOutputs(flat, outs, main, codec) {
   for (let j = 1; j < pairs.length; j++) {
     if (!DLZMOD_oscLevelKeys(flat, pairs[j], j)) return null
   }
-  return {meters, pairs}
+  return true
 }
 
 function DLZMOD_oscPhysical(pairs, outs, codec) {
@@ -728,18 +733,23 @@ function DLZMOD_oscMaster(flat, meters, master, slots) {
   const limiter = flat[first + 2]
   if (limiter.b.type !== 'Compressor' || limiter.b.vu !== 'dlzmodLimGr' ||
       limiter.out !== master[0] || limiter.b.right !== master[1]) return false
+  const from = DLZMOD_oscFeed(flat, first, master, meters, slots)
+  if (!from || from[0] === from[1] || !DLZMOD_oscLevelKeys(flat.slice(0, first - 2), from, 0)) return false
+  return flat.slice(first + 5).every(({b, out}) => !master.includes(out) &&
+    !Object.values(b).some(v => master.includes(v) || (typeof v === 'string' && /\b(masterOuts|aout|cout)\b/.test(v))))
+}
+
+function DLZMOD_oscFeed(flat, first, master, meters, slots) {
   const from = []
   for (let s = 0; s < 2; s++) {
     const side = flat[first - 2 + s]
-    if (side.b.type !== 'CopyFrom' || side.out !== master[s] || meters[s].out !== master[s]) return false
-    if (!side.b.src || typeof side.b.src !== 'object' || slots.includes(side.b.src)) return false
+    if (side.b.type !== 'CopyFrom' || side.out !== master[s] || meters[s].out !== master[s]) return null
+    if (!side.b.src || typeof side.b.src !== 'object' || slots.includes(side.b.src)) return null
     const post = flat[first + 3 + s]
-    if (post.b.type !== 'MaxMeter' || post.b.vu !== 'dlzmodLimOut' || post.out !== master[s]) return false
+    if (post.b.type !== 'MaxMeter' || post.b.vu !== 'dlzmodLimOut' || post.out !== master[s]) return null
     from.push(side.b.src)
   }
-  if (from[0] === from[1] || !DLZMOD_oscLevelKeys(flat.slice(0, first - 2), from, 0)) return false
-  return flat.slice(first + 5).every(({b, out}) => !master.includes(out) &&
-    !Object.values(b).some(v => master.includes(v) || (typeof v === 'string' && /\b(masterOuts|aout|cout)\b/.test(v))))
+  return from
 }
 
 function DLZMOD_oscLevelKeys(flat, pair, id) {
@@ -822,7 +832,13 @@ function DLZMOD_oscValid(v, map) {
   return !!v && typeof v.signal === 'string' && Object.prototype.hasOwnProperty.call(map.waves, v.signal) &&
     Number.isFinite(v.frequency) && v.frequency >= 20 && v.frequency <= 20000 &&
     Number.isFinite(v.gain) && v.gain > -80 && v.gain <= -20 &&
-    Number.isInteger(v.outputs) && v.outputs > 0 && v.outputs < 2 ** map.pairs.length
+    Number.isInteger(v.outputs) && v.outputs > 0 && v.outputs < 2 ** map.pairs.length &&
+    DLZMOD_oscLevelsValid(v, map)
+}
+
+function DLZMOD_oscLevelsValid(v, map) {
+  return v.levels === undefined || (Array.isArray(v.levels) && v.levels.length === map.pairs.length &&
+      v.levels.every((db, i) => Number.isFinite(db) && db >= -80 && db <= v.gain && ((v.outputs & (1 << i)) || db === -80)))
 }
 
 function DLZMOD_oscPlay(raw, tone) {
@@ -846,7 +862,9 @@ function DLZMOD_oscSource(raw) {
 function DLZMOD_oscLevel(raw, jack, mix, mute) {
   const state = DLZMOD_oscState(raw)
   if (!state || !(state.outputs & (1 << jack)) || mute !== 0 || !Number.isFinite(mix) || mix <= -80) return -200
-  return state.gain + Math.min(0, mix) + (state.signal === 'sine' ? 20 : 0)
+  const db = state.levels ? state.levels[jack] : state.gain
+  if (!Number.isFinite(db) || db <= -80) return -200
+  return db + Math.min(0, mix) + (state.signal === 'sine' ? 20 : 0)
 }
 
 function DLZMOD_oscDest(raw, jack, mix, mute, side) {

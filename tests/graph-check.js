@@ -40,11 +40,12 @@ if (!appFile) {
 
 // the graph file in a fresh stand-in prelude: the flat block list it compiles (when it calls
 // compileGraph: what it pushes later never runs) and its VU groups
-function run(file) {
+function run(file, inspectOsc = false) {
   const vus = {};
   let blocks = null;
   const ctx = vm.createContext({ console, print() {}, debug() {} });
   ctx.globalThis = ctx;
+  ctx.OSC_HOST_GRAPH_CHECK = inspectOsc;  // Audit the candidate routing in this host VM only.
   class MixBuffer {
     constructor(name) {
       this.name = "" + name;
@@ -94,7 +95,10 @@ function run(file) {
   return { blocks, vus, ctx, compiled: blocks };
 }
 
-const stock = run(stockFile), patched = run(patchedFile);
+const stock = run(stockFile), patched = run(patchedFile, true);
+const shipping = run(patchedFile);
+assert.ok(!shipping.blocks.some((b) => /^dlzmodOsc/.test(b.buf)));
+assert.ok(!Object.keys(shipping.vus).some((k) => k.startsWith("dlzmod.osc.")));
 const usesExtraBand = (b) => /\.eq\.b(?:[4-9]|10)\./.test(JSON.stringify(b.p));
 const isExtraBand = (b) => b.type === "EqBand" && usesExtraBand(b);
 const withEq = patched.blocks;

@@ -226,9 +226,16 @@ the limiter input meter [static].
 The descriptor shapes for a separately controlled 1 kHz, -20 dB censor generator and a stereo
 loop player are hypotheses [guess]. A matching graph would give the former a private frequency
 binding and the latter a private file in RAM (`/run/dlzmod-osc/noise.wav`, pink left, white right).
-Unknown shapes leave that source unavailable. `node --test tests/oscillator-graph.js` exercises
+The host-only loop in `tests/oscillator-noise.js` has two channels at 48 kHz and -18 dBFS RMS
+relative to full scale. It never writes a file. The hub also requires a separate noise-ready
+flag, which the device build leaves unset. Unknown shapes leave that source unavailable. `node --test tests/oscillator-graph.js` exercises
 synthetic shapes on the host. `tests/graph-check.js` reports which sources match each original
 firmware graph. A report of “none” means the feature is unavailable on that graph.
+
+Only the PC graph-check VM sets OSC_HOST_GRAPH_CHECK. It also compiles the ordinary build and
+asserts that it lacks oscillator meters and buffers. Bench control frames carry a level per jack
+during a selection change. Loading a scene and losing the screen lease cancel the session. A hung
+hub still needs a separate engine-side timeout [guess].
 
 Keep the device route disabled pending both stock graph checks, confirmation of native parameter
 units, dynamic buffer bindings, player isolation and restart behavior. Verify silent startup,

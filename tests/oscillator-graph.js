@@ -103,7 +103,14 @@ for (const jacks of [2, 4]) {
       assert.equal(run(ctx, mix.dest, live, { [name + ".mix"]: -200 }), ctx.DLZMOD_oscMap.silence);
       assert.equal(run(ctx, mix.dest, live), pairs[bit][i % 2]);
     }
-    const bad = ["", null, undefined, "{}", false, true, "null", 1, 0, "no", "[]", "x".repeat(260),
+    const levels = [-40, -60, -80, -30, -20].slice(0, pairs.length);
+    const ramp = raw({ outputs: all, gain: -20, levels });
+    for (const [i, mix] of routes.entries()) {
+      const level = levels[i >> 1];
+      assert.equal(run(ctx, mix.gain, ramp), level === -80 ? -200 : level + 20);
+    }
+    const bad = [raw({ levels: [8] }), raw({ levels: null }), raw({ levels: levels.map(() => -15) }),
+      raw({ levels: levels.map(() => -40) }),"", null, undefined, "{}", false, true, "null", 1, 0, "no", "[]", "x".repeat(260),
       raw({ gain: -80 }), raw({ gain: -19 }), raw({ outputs: -1 }), raw({ outputs: all + 1 }),
       raw({ outputs: 1.5 }), raw({ outputs: "1" }), raw({ frequency: 19 }), raw({ frequency: 20001 }),
       raw({ frequency: "1000" }), raw({ signal: "constructor" }), raw({ gain: "0" })];

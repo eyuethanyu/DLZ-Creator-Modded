@@ -6,6 +6,15 @@ Updates and releases: [updates.md](updates.md). The installer that builds the ca
 [installer.md](installer.md). Mackie's own behaviour: [architecture.md](architecture.md),
 [system.md](system.md) and `components/`. Confidence tags: see [architecture.md](architecture.md).
 
+### Local oscillator page [static, #14, development only]
+
+Settings > Mod > Oscillator reserves three physical knobs. Main and individual stereo headphones
+have separate buttons. The full-size page has four headphone jacks and the XS has two. The page
+starts stopped at 1 kHz with gain at silence and no selected output. The screen can request Start
+only after both the graph and the hub report a source. The host-only gate in `install/patch.py`
+keeps the physical blocks out of the card graph. On that build the page reports unavailable.
+See [the routing checks](components/mixergraph.md) for the evidence needed before enabling them.
+
 Where it lives: `install/card-core.sh` builds the card (used by the installer, `build-sd.sh` and the
 update package), `install/apply-mod.sh` places the mod's files (shared with the drop-in update),
 `install/patch.py` patches `server.js`, `app.js` and the XS audio graph (`mixergraph-dlzlite.js`) by

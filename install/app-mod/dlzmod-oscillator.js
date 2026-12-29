@@ -190,6 +190,11 @@ function DLZMOD_oscStatus(reply) {
   if (!DLZMOD_oscHere(p)) return;
   const s = p.session;
   const available = !!reply && reply.available === true && typeof reply.running === "boolean";
+  DLZMOD_oscReply(s, reply, available);
+  p.update();
+}
+
+function DLZMOD_oscReply(s, reply, available) {
   const sources = available && Array.isArray(reply.sources) ? reply.sources : [];
   s.confirmed = DLZMOD_OSC_WAVES.reduce((mask, name, i) => sources.includes(name) ? mask | (1 << i) : mask, 0)
     & s.sources;
@@ -208,7 +213,6 @@ function DLZMOD_oscStatus(reply) {
     s.available = available && !reply.error && s.confirmed !== 0;
     s.message = !s.available ? "Oscillator unavailable. Check audio routing." : running ? "Playing" : "Stopped";
   }
-  p.update();
 }
 
 // Labels follow the three encoders in panel order; the bottom row never moves when the list of jacks changes.
