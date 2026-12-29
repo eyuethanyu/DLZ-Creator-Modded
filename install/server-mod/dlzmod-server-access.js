@@ -103,6 +103,9 @@ function DLZMOD_cmdArgsRefusal(cmd, a, local, roots) {
   // a snapshot file's keys are set by the server itself when it is loaded (SNAP_LOAD), past
   // DLZMOD_keyAllowed: other devices save snapshots with SNAP_SAVE (the server's own state), they
   // do not write the file directly
+  if (DLZMOD_eqPublishing && a.type === "eq" && /^PRESET_(WRITE|RENAME|DELETE)$/.test(cmd)) {
+    return "EQ import in progress";
+  }
   if (!local && cmd === "PRESET_WRITE" && a.type === "snaps") return "only on the mixer's own screen";
   // names stock uses as they come (saving and a snapshot's new name go through its own cleanup, st())
   if (DLZMOD_RAW_NAME.includes(cmd) && !DLZMOD_plainName(a.name)) return "not a plain name";

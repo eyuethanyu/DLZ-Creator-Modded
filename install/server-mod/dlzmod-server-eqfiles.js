@@ -153,8 +153,8 @@ async function DLZMOD_eqStage(root, dir, mounts, file, bytes, cookie) {
     if (existing) throw Error("File exists. Rename it before upload.");
     await fsp.rename(part, dest);
     await DLZMOD_syncFile(dest);
-    DLZMOD_syncDir(dir);
-    DLZMOD_syncDir(root);
+    DLZMOD_syncDir(dir, true);
+    DLZMOD_syncDir(root, true);
   } catch (e) {
     await fsp.rm(part, { force: true });
     throw e;

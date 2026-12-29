@@ -1,5 +1,7 @@
 // Preview and save only on the mixer. Keep one operation in flight across all clients, so no
 // concurrent media upload or settings restore can replace the file or the preset directory.
+var DLZMOD_eqPublishing;
+
 async function DLZMOD_eqImportCommand(args, send, root, o = {}) {
   if (!send || send.dlzmodLocal !== true) return;
   const a = args && typeof args === "object" ? args : {};
@@ -15,6 +17,7 @@ async function DLZMOD_eqImportCommand(args, send, root, o = {}) {
     const dir = await DLZMOD_eqInputDir(root(), o.mounts || "/proc/mounts");
     if (a.op === "list") return answer(true, "", { files: await DLZMOD_eqInputList(dir) });
     if (a.op !== "preview" && a.op !== "save") throw Error("Unknown EQ action.");
+    DLZMOD_eqPublishing = a.op === "save";
     const item = await DLZMOD_eqPreview(dir, a, o);
     if (a.op === "preview") return answer(true, "", item.preview);
     const saved = await DLZMOD_eqSave(a, item, o);
@@ -23,7 +26,10 @@ async function DLZMOD_eqImportCommand(args, send, root, o = {}) {
     if (e.code) console.error("dlzmod: EQ import:", e.code);
     answer(false, e.code ? "Cannot access the preset. Check the card and free space." : e.message);
   } finally {
-    if (held) DLZMOD_updateWrite.running = false;
+    if (held) {
+      DLZMOD_eqPublishing = false;
+      DLZMOD_updateWrite.running = false;
+    }
   }
 }
 
@@ -35,8 +41,12 @@ async function DLZMOD_eqPreview(dir, args, o) {
   const parsed = DLZMOD_eqImport(file, source, args.target);
   const { target, preamp, filters, warning, disabled, active } = parsed;
   const name = args.name === undefined ? parsed.name : args.name;
-  DLZMOD_eqImportName(typeof name === "string" ? name + ".json" : null);
+  DLZMOD_eqImportName(typeof name === "string" ? name + ".json" : null, true);
   const preview = { name, target, preamp, filters, warning, disabled, active, conflict: false, existing: "", token: "" };
+  if (Buffer.byteLength("presets/eq/" + name + ".json") > 100) {
+    preview.nameError = "Preset name is too long. Rename it before saving.";
+    return { preview };
+  }
   if (target === "headphones" && !DLZMOD_hpName(name)) {
     preview.nameError = "Shorten the profile name to 18 characters.";
     return { preview };
@@ -155,8 +165,8 @@ async function DLZMOD_eqSavePreset(dest, values, o) {
   const fsp = require("fs").promises;
   const root = path.dirname(dest.dir);
   if (await fsp.mkdir(dest.dir, { recursive: true })) {
-    DLZMOD_syncDir(path.dirname(root));
-    DLZMOD_syncDir(root);
+    DLZMOD_syncDir(path.dirname(root), true);
+    DLZMOD_syncDir(root, true);
   }
   const crypto = require("crypto");
   const stem = ".dlzmod-eq-" + crypto.randomBytes(10).toString("hex");
@@ -181,6 +191,21 @@ async function DLZMOD_eqSavePreset(dest, values, o) {
   }
 }
 
+function DLZMOD_eqCheckReplace(dest, file) {
+  const fs = require("fs");
+  const fd = fs.openSync(file, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK);
+  try {
+    const stat = fs.fstatSync(fd);
+    const expected = Buffer.from(dest.before);
+    const data = Buffer.alloc(expected.length + 1);
+    if (!stat.isFile() || stat.size !== expected.length ||
+        fs.readSync(fd, data, 0, data.length, 0) !== expected.length ||
+        !data.subarray(0, expected.length).equals(expected)) throw Error("Preset changed. Preview again.");
+  } finally {
+    fs.closeSync(fd);
+  }
+}
+
 async function DLZMOD_eqPublish(part, file, dest, text) {
   const fsp = require("fs").promises;
   const fs = require("fs");
@@ -195,8 +220,14 @@ async function DLZMOD_eqPublish(part, file, dest, text) {
   try {
     // The card's ext4 link fails atomically if stock created a preset since the last check.
     if (!replacing && process.platform !== "win32") await fsp.link(part, file);
-    else await fsp.rename(part, file);
+    else {
+      if (replacing) DLZMOD_eqCheckReplace(dest, file);
+      // The last check and rename are one turn of the hub. The command gate
+      // excludes stock writes throughout the readback and possible rollback.
+      fs.renameSync(part, file);
+    }
     try {
+      DLZMOD_syncDir(dest.dir, true);
       const stored = await DLZMOD_eqRead(dest.dir, dest.leaf);
       if (stored !== text) throw Error("Cannot verify the saved preset.");
     } catch (e) {

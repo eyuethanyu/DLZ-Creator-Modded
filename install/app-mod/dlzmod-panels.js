@@ -89,7 +89,7 @@ function DLZMOD_coloursPanel(parent, x, y, w) {
           if (!this.chosen) return;
           // on a light swatch the white edge needs a dark line inside to show
           if (DLZMOD_light(this.colors[0])) t.sRect("#000000", 2, 5, 5, sw - 10, swH - 10, 3);
-          t.drawText("âœ“", sw / 2, swH / 2 + 1, { color: DLZMOD_light(this.colors[0]) ? "#000000" : "#ffffff",
+          t.drawText("✓", sw / 2, swH / 2 + 1, { color: DLZMOD_light(this.colors[0]) ? "#000000" : "#ffffff",
             font: Font.font(600, "24pt"), align: "center", valign: "middle" });
         },
       });
@@ -277,7 +277,7 @@ function DLZMOD_aboutLogsCard(about, w, cw) {
       DLZMOD_paintRow(t, 24, 248, DLZMOD_external() ? "Logs and EQ" : "Diagnostics and EQ",
         DLZMOD_external() ? "Upload EQ files, then import on the mixer" : "Preview EQ files from the SD card",
         max);
-      t.drawText("Unofficial mod Â· github.com/Oulsen/DLZ-Creator-Modded", this.w / 2 | 0, this.h - 24,
+      t.drawText("Unofficial mod · github.com/Oulsen/DLZ-Creator-Modded", this.w / 2 | 0, this.h - 24,
         { color: "#666666", font: Font.font(500, "12pt"), align: "center", max: max });
     },
   });

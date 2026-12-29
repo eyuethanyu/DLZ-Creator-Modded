@@ -18,13 +18,12 @@ function DLZMOD_eqImport(name, text, target) {
   return DLZMOD_eqImportPreview(leaf, target, converted, preamp, bands, disabled);
 }
 
-function DLZMOD_eqImportName(name) {
-  if (typeof name !== "string" || !name.includes(".") || name.length > 100 ||
+function DLZMOD_eqImportName(name, rename = false) {
+  if (typeof name !== "string" || !name.includes(".") || name.length > (rename ? 105 : 100) ||
       /[\\/:*?"<>|\x00-\x1F\x7F]/.test(name)) throw Error("Invalid filename");
   if (Buffer.from(name).toString("utf8") !== name) throw Error("Invalid filename encoding");
   const leaf = name.slice(0, name.lastIndexOf("."));
-  // Download Settings limits the entire archive member name to 100 bytes.
-  if (Buffer.byteLength("presets/eq/" + leaf + ".json") > 100) throw Error("Preset name is too long");
+  if (Buffer.byteLength(name) > 255) throw Error("Filename is too long");
   if (!leaf || leaf.startsWith(".") || leaf.endsWith(".") || leaf.trim() !== leaf ||
       /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\.|$)/i.test(name)) throw Error("Invalid filename");
   return leaf;
@@ -131,7 +130,7 @@ function DLZMOD_eqImportFlat(bands) {
 }
 
 function DLZMOD_eqImportPhones(bands) {
-  const v = [0, 0];
+  const v = [1, 0];  // Enable on explicit recall. Import itself never touches the live curve.
   const defaults = [31, 63, 125, 250, 500, 1000, 2000, 4000, 8000, 16000];
   for (const [i, freq] of defaults.entries()) {
     const b = bands[i] || { freq, gain: 0, q: 1 };

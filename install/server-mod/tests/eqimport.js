@@ -126,7 +126,7 @@ test("EQ import: only safe native keys, check every tuple, flatten all missing b
 
 test("EQ import: reject paths and names incompatible with the card and settings backups", () => {
   for (const file of [null, "a", "..", ".txt", "x.exe", "a.txt.", "c:a.txt", "dir/x.txt", "a\\b.txt", ".a.txt",
-    "NUL.txt", "../x.txt", "name .txt", "a\n.txt", "x".repeat(85) + ".txt", "\u4e00".repeat(29) + ".txt"]) {
+    "NUL.txt", "../x.txt", "name .txt", "a\n.txt", "x".repeat(101) + ".txt", "\u4e00".repeat(85) + ".txt"]) {
     assert.throws(() => parse(one, "channel", file), undefined, file || "missing");
   }
   assert.ok(ctx.DLZMOD_settingsEntryKind("presets/eq/" + parse(one, "channel", "A".repeat(84) + ".txt").name + ".json"));
@@ -262,6 +262,32 @@ test("EQ import: stale source and stale or unconfirmed destination cannot overwr
   assert.strictEqual((await p.message({ ...args, name: "../Danger" })).ok, false);
 });
 
+test("EQ import: rename a long source and refuse concurrent stock EQ edits while publishing", async () => {
+  const p = eqCard();
+  const file = "x".repeat(85) + ".txt";
+  fs.writeFileSync(path.join(p.dir, file), one);
+  assert.match((await p.message({ op: "preview", file })).nameError, /Rename/);
+  const view = await p.message({ op: "preview", file, name: "Short" });
+  assert.ok(view.token);
+  const full = path.join(p.user, "Short.json");
+  fs.mkdirSync(p.user, { recursive: true });
+  fs.writeFileSync(full, "new stock bytes");
+  assert.throws(() => ctx.DLZMOD_eqCheckReplace({ before: "old stock bytes" }, full), /changed/);
+  const edit = ctx.DLZMOD_cmdArgsRefusal;
+  ctx.DLZMOD_eqPublishing = true;
+  try {
+    for (const cmd of ["PRESET_WRITE", "PRESET_RENAME", "PRESET_DELETE"]) {
+      assert.match(edit(cmd, { type: "eq", name: "Short", newName: "A" }, true, []), /in progress/);
+    }
+    assert.strictEqual(edit("PRESET_READ", { type: "eq", name: "Short" }, true, []), "");
+    assert.strictEqual(edit("PRESET_WRITE", { type: "gate" }, true, []), "");
+  } finally {
+    ctx.DLZMOD_eqPublishing = false;
+  }
+  assert.strictEqual(fs.readFileSync(full, "utf8"), "new stock bytes");
+  assert.strictEqual(edit("PRESET_WRITE", { type: "eq" }, true, []), "");
+});
+
 test("EQ import: interrupted temp write and failed final recall leave the previous user preset intact", async () => {
   const p = eqCard();
   fs.mkdirSync(p.user, { recursive: true });
@@ -279,6 +305,16 @@ test("EQ import: interrupted temp write and failed final recall leave the previo
     assert.match((await save()).text, /space/);
     assert.strictEqual(fs.readFileSync(file, "utf8"), '{"b1.gain":6}');
     ctx.DLZMOD_writeAll = write;
+    const sync = ctx.DLZMOD_syncDir;
+    try {
+      ctx.DLZMOD_syncDir = (dir, strict) => {
+        if (strict) throw Error("Directory flush failed");
+      };
+      assert.match((await save()).text, /flush failed/);
+      assert.strictEqual(fs.readFileSync(file, "utf8"), '{"b1.gain":6}');
+    } finally {
+      ctx.DLZMOD_syncDir = sync;
+    }
     let reads = 0;
     ctx.DLZMOD_eqRead = async (dir, leaf) => {
       if (path.resolve(dir) === path.resolve(p.user) && leaf === "Channel.json" && ++reads === 3) return "bad";
@@ -314,7 +350,7 @@ test("EQ import: headphones use only the confirmed named slot on both models, wi
         const id = "dlzmod.hp." + jack + "." + slot;
         const [savedName, values] = JSON.parse(p.keys[id]);
         assert.strictEqual(savedName, name);
-        assert.deepStrictEqual(values.slice(0, 5), [0, -4, 120, 2.5, 0.7]);
+        assert.deepStrictEqual(values.slice(0, 5), [1, -4, 120, 2.5, 0.7]);
         assert.ok(ctx.DLZMOD_hpSetting(id, p.keys[id]));
         assert.ok((await preview(jack, slot, name)).conflict);
         assert.strictEqual((await p.message(save)).ok, false);

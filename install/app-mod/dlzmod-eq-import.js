@@ -185,6 +185,7 @@ function DLZMOD_eqFileConfirm(p) {
   if (!v || !v.token || v.nameError || p.busy) return;
   const lines = [v.conflict ? "Replace " + v.existing + " with " + v.name + "?" : "Save " + v.name + "?"];
   if (v.warning) lines.push("Import filters only, without " + v.preamp + " dB preamp?\nBoosts may clip.");
+  lines.push(v.target === "headphones" ? "Recall and Apply enables this profile." : "Channel and Master share one EQ library.");
   lines.push("The live EQ stays as it is.");
   askConfirm(lines.join("\n"), { title: "Import EQ Presets", w: 808 }, () => {
     if (p === DLZMOD_eqFiles.popup && p.preview === v) DLZMOD_eqFileRequest(p, "save");

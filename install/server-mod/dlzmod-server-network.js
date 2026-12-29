@@ -148,7 +148,7 @@ function DLZMOD_writeDurable(file, data, mode) {
   DLZMOD_syncDir(path.dirname(file));
 }
 
-function DLZMOD_syncDir(dir) {
+function DLZMOD_syncDir(dir, strict = false) {
   const fs = require("fs");
   try {
     const d = fs.openSync(dir, "r");
@@ -158,6 +158,7 @@ function DLZMOD_syncDir(dir) {
       fs.closeSync(d);
     }
   } catch (e) {
+    if (strict && process.platform !== "win32") throw e;
     if (process.platform !== "win32") console.error("dlzmod: folder not flushed:", dir, e.message);
   }
 }
