@@ -12,6 +12,11 @@ Creator Modded; **without the card** it starts its normal Mackie software, exact
 > Unofficial, beta, at your own risk. Not supported by Mackie, and it could void your mixer's
 > warranty. Read [Is it safe?](../README.md#is-it-safe) and [DISCLAIMER.md](../DISCLAIMER.md) first.
 
+> [!IMPORTANT]
+> This fork's **v0.10.0 needs a full install**. Cards installed from the upstream project
+> trust different update keys. Use a spare card to keep the original installation. Back up
+> your recordings and settings first. **Writing an installer erases everything on the target card.**
+
 ## What you need
 
 - **A Mackie DLZ Creator XS or DLZ Creator with firmware 1.2.0** (build 1731, shown in Settings →
@@ -26,7 +31,7 @@ Creator Modded; **without the card** it starts its normal Mackie software, exact
   [Known good cards](../README.md#known-good-cards). **Everything on the card is erased.**
 - **A card reader** for your computer.
 - **The installer image** `dlz-installer-v….img` from the
-  [latest release](https://github.com/Oulsen/DLZ-Creator-Modded/releases/latest).
+  [latest release](https://github.com/eyuethanyu/DLZ-Creator-Modded/releases/latest).
 - A free tool to write the image: [balenaEtcher](https://etcher.balena.io/) or
   [Raspberry Pi Imager](https://www.raspberrypi.com/software/).
 - Optional: a USB Wi-Fi stick, if you want Wi-Fi (the mixer has none of its own); see
@@ -187,7 +192,7 @@ saves a picture of its last screen, `screen-1.png`. Put the card in your compute
 **never click Format**). Only when the bottom of the screen says "Log: not saved" is there no log and
 no picture: then take a photo of the screen.
 
-Still stuck? Open an [issue](https://github.com/Oulsen/DLZ-Creator-Modded/issues) with the log,
+Still stuck? Open an [issue](https://github.com/eyuethanyu/DLZ-Creator-Modded/issues) with the log,
 `screen-1.png` (or your photo) and your card's exact name and size, or ask on
 [Discord](https://discord.gg/Qa2fjzVbGp).
 

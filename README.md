@@ -19,12 +19,17 @@ mixer: the mixer's own software stays as it is, and without the card the mixer s
 - **Safe updates** from the mixer's own screen, with Go Back to the version before
 
 Questions or stuck? Ask on [Discord](https://discord.gg/Qa2fjzVbGp) or in the
-[issues](https://github.com/Oulsen/DLZ-Creator-Modded/issues).
+[issues](https://github.com/eyuethanyu/DLZ-Creator-Modded/issues).
 
 ## Install
 
+**This fork uses its own update keys.** To switch from the
+[upstream project](https://github.com/Oulsen/DLZ-Creator-Modded), install this fork's v0.10.0 image
+on a spare card and keep the old card intact. Writing the image erases the entire target card.
+Back up recordings and settings first. The two projects cannot install each other's updates.
+
 You need the mixer, a microSD card and a card reader. Download the installer image from the
-[latest release](https://github.com/Oulsen/DLZ-Creator-Modded/releases/latest), write it to the
+[latest release](https://github.com/eyuethanyu/DLZ-Creator-Modded/releases/latest), write it to the
 card, put it in the mixer and follow the screen.
 
 > [!TIP]
@@ -34,7 +39,7 @@ card, put it in the mixer and follow the screen.
 ## Help and contact
 
 - **Chat, questions, contact:** [Discord](https://discord.gg/Qa2fjzVbGp)
-- **Bugs, feature requests and help with an install:** [GitHub issues](https://github.com/Oulsen/DLZ-Creator-Modded/issues)
+- **Bugs, feature requests and help with an install:** [GitHub issues](https://github.com/eyuethanyu/DLZ-Creator-Modded/issues)
 - **A security hole:** privately, not in an issue: [SECURITY.md](SECURITY.md)
 - **Enjoying it?** [Buy me a cold one](https://github.com/sponsors/Oulsen), any amount helps
 
@@ -269,9 +274,8 @@ issue with its exact name and version (on the box or the stick) and whether Wi-F
 
 ## Roadmap
 
-What is planned and being worked on: [the board](https://github.com/users/Oulsen/projects/2) (from
-"to do" to "released"), the [milestones](https://github.com/Oulsen/DLZ-Creator-Modded/milestones)
-(what goes into which version) and the [issues](https://github.com/Oulsen/DLZ-Creator-Modded/issues)
+This fork tracks its work in [milestones](https://github.com/eyuethanyu/DLZ-Creator-Modded/milestones)
+(what goes into which version) and the [issues](https://github.com/eyuethanyu/DLZ-Creator-Modded/issues)
 (the details, and new reports). Missing something? Open a feature request.
 
 ## For developers

@@ -151,8 +151,8 @@ function DLZMOD_uploadLabel(name) {
 // newer than the card's version. Only that request goes out (no serial, device ID or usage data; the
 // User-Agent is required by GitHub's API). HTTPS to GitHub's hosts only, also after redirects. The
 // check's state is in memory only: nothing of it is written to the card
-const DLZMOD_REL_API = "https://api.github.com/repos/Oulsen/DLZ-Creator-Modded/releases/latest";
-const DLZMOD_REL_DOWNLOAD = "https://github.com/Oulsen/DLZ-Creator-Modded/releases/download/";
+const DLZMOD_REL_API = "https://api.github.com/repos/eyuethanyu/DLZ-Creator-Modded/releases/latest";
+const DLZMOD_REL_DOWNLOAD = "https://github.com/eyuethanyu/DLZ-Creator-Modded/releases/download/";
 
 function DLZMOD_relHosts() {
   return ["api.github.com", "github.com", "release-assets.githubusercontent.com", "objects.githubusercontent.com"];

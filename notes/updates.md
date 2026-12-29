@@ -253,7 +253,8 @@ installed with, and `mkpackage.sh` writes `REINSTALL_BELOW=<it>` and `REINSTALL=
 package from then on. The updaters from before #63 know only `REINSTALL` and refuse it; this one
 refuses only a card whose version is below `REINSTALL_BELOW`, so cards installed with that version
 (the dev card too) take later builds as drop-ins again. v0.3.0 is one (#63, and #96's allowlist
-entry); the file stays until a later full install raises it.
+entry). This fork starts with its own signing keys in v0.10.0, so that release is installer
+only. The installer sets the trusted keys. A drop-in cannot change them.
 
 Tested: `tests/update.sh` on a card image (power cut, failure after the patches, the sandbox walls,
 placing and putting back, cards on v0.1.0's and v0.2.0's updaters refusing a full-install package,
@@ -724,7 +725,7 @@ Install question on the mixer's screen, then one switch off and on: #65, #207)
 [static; unit tests, the sandbox (a real check against GitHub from the PC)]:
 
 - **What leaves the mixer**: only GitHub's API request for the latest release
-  (`/repos/Oulsen/DLZ-Creator-Modded/releases/latest`: never a draft, a pre-release or `main`; no
+  (`/repos/eyuethanyu/DLZ-Creator-Modded/releases/latest`: never a draft, a pre-release or `main`; no
   pre-release opt-in yet), and the two files of a release when someone downloads it. No device ID,
   serial or usage data; the User-Agent is the project's name (GitHub's API requires one). HTTPS
   only, to GitHub's own hosts only, also after redirects (`DLZMOD_relHosts`: `api.github.com`,

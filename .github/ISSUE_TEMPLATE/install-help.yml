@@ -5,7 +5,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        First check [the install guide](https://github.com/Oulsen/DLZ-Creator-Modded/blob/main/docs/INSTALL.md):
+        First check [the install guide](https://github.com/eyuethanyu/DLZ-Creator-Modded/blob/main/docs/INSTALL.md):
         most screens explain what to do. Never attach the backup (`dlzmod-backup/`), dumps or Mackie files.
   - type: dropdown
     id: mixer
