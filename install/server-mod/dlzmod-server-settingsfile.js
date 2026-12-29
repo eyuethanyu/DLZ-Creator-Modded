@@ -58,6 +58,7 @@ function DLZMOD_settingsSane(key, value) {
 // stock itself mixes under one key: a switch as true/false or 1/0, a value this mixer has not set yet
 // (null), and a channel's icon ("" and 0 are both the default one, else the glyph)
 function DLZMOD_settingsFits(key, have, value) {
+  if (key === "dlzmod.eqBands") return DLZMOD_eqCount(value) === value;
   if (key.startsWith("dlzmod.hp.")) return DLZMOD_hpSetting(key, value);
   if (!DLZMOD_settingsSane(key, value)) return false;
   const a = DLZMOD_settingsType(have), b = DLZMOD_settingsType(value);

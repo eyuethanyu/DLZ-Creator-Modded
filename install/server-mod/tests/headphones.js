@@ -52,6 +52,8 @@ test("headphones: four jacks or two, save two profiles, ramp through a single sw
   b[2] = 3600;
   b[3] = 4;
   b[1] = -8;
+  b[30] = -6;
+  d["dlzmod.eqBands"] = 3;
   apply({ jack: 3, values: a }, true);
   assert.strictEqual(writes.length, 0);
   apply({ jack: 3, values: a, slot: 1, name: "Studio" });
@@ -73,6 +75,9 @@ test("headphones: four jacks or two, save two profiles, ramp through a single sw
   apply({ jack: 3, values: JSON.parse(d[key + "2"])[1] });
   drain();
   assert.deepStrictEqual(JSON.parse(d[key + "live"]), b);
+  assert.strictEqual(d["dlzmod.eqBands"], 3, "slot recall keeps the count");
+  d["dlzmod.eqBands"] = 10;
+  assert.strictEqual(JSON.parse(d[key + "live"])[30], -6, "the tenth boost/cut survives the change");
   apply({ jack: 3, values: flat });
   drain();
   assert.deepStrictEqual(JSON.parse(d[key + "live"]), flat);

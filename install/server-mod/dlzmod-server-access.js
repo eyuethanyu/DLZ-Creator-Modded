@@ -124,6 +124,9 @@ function DLZMOD_padKeyOk(cmd, bankKey) {
 // the screen's EQ page) only from the screen; track names (multitrack file names) from other devices
 // plain
 function DLZMOD_keyAllowed(key, value, send) {
+  if (key === "dlzmod.eqBands" && DLZMOD_eqCount(value) !== value) {
+    return DLZMOD_keyRefused(key, "invalid EQ band count");
+  }
   const local = !!(send && send.dlzmodLocal === true);
   const why = DLZMOD_keyRefusal(key, value, local);
   return why ? DLZMOD_keyRefused(key, why) : true;

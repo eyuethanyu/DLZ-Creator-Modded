@@ -56,6 +56,16 @@ function DLZMOD_rtaTap(code, bufs) {
   })
 }
 
+// Bind the count to bypass rather than gain so all ten filters keep their tuning.
+// A missing or invalid preference has the same meaning as the ten-band default.
+function DLZMOD_eqSkip(band) {
+  return band > 3 ? ` || DLZMOD_eqHidden(@dlzmod.eqBands,${band})` : ''
+}
+
+function DLZMOD_eqHidden(count, band) {
+  return Number.isInteger(count) && count >= 3 && count < band
+}
+
 // Follow flattenGraph's buffer scope. Only a buffer read by a post tap gets a pre tap, so the
 // master's extra mix-minus EQs never feed the analyser. The first EQ block includes the HPF
 // wherever it occurs in the chain. A nested list leaves the surrounding current buffer alone.
@@ -71,6 +81,8 @@ function DLZMOD_rtaPre(graph) {
         return
       }
       if (item.type === 'EqBand' && String(item.freq).includes('.eq.')) {
+        const match = /\.eq\.b([4-9]|10)\.freq/.exec(item.freq)
+        if (match) list[i] = {...item, bypass: '(' + item.bypass + ')' + DLZMOD_eqSkip(Number(match[1]))}
         const buf = item.buf || current
         if (sources.has(buf) && !first.has(buf)) first.set(buf, {list, i})
       }
@@ -593,7 +605,7 @@ function DLZMOD_hpChain(out, jack) {
   const blocks = [out, {type: 'Gain', gain: param(1)}]
   for (let i = 2; i < 32; i += 3) {
     blocks.push({
-      type: 'EqBand', kind: T_PEAK, bypass: `!${param(0)} || !${param(i + 1)}`,
+      type: 'EqBand', kind: T_PEAK, bypass: `!${param(0)} || !${param(i + 1)}` + DLZMOD_eqSkip(1 + (i - 2) / 3),
       freq: param(i), gain: param(i + 1), q: param(i + 2),
     })
   }

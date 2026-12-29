@@ -67,6 +67,8 @@ function DLZMOD_hpButton(page, x) {
   });
 }
 
+var DLZMOD_hpEditor;
+
 function DLZMOD_hpOpen(jack, draft = DLZMOD_hpRead(jack), slot = 1, band = 0) {
   return new PopupWindow(app, {
     w: 744, h: 438, bgColor: Color.bgPopup, jack, draft, slot, band,
@@ -76,11 +78,15 @@ function DLZMOD_hpOpen(jack, draft = DLZMOD_hpRead(jack), slot = 1, band = 0) {
         onPress: () => { action(); this.refresh(); },
       });
       this.enabledButton = button(20, 52, 132, "", () => { draft[0] = 1 - draft[0]; });
-      button(162, 52, 110, "Flat", () => draft.splice(0, 32, ...DLZMOD_hpFlat()));
+      button(162, 52, 110, "Flat", () => {
+        const end = 2 + DLZMOD_eqCount() * 3;
+        draft.splice(0, end, ...DLZMOD_hpFlat().slice(0, end));
+      });
       button(286, 52, 52, "−", () => { draft[1] = Math.max(-30, draft[1] - 1); });
       this.trim = button(346, 52, 178, "", () => this.edit(1, -30, 0));
       button(532, 52, 52, "+", () => { draft[1] = Math.min(0, draft[1] + 1); });
       button(596, 52, 128, "Apply", () => this.applyCurve());
+      DLZMOD_hpEditor = this;
       this.tabs = Array.from({ length: 10 }, (_, i) => button(20 + 71 * i, 112, 65, "", () => { this.band = i; }));
       this.controls = DLZMOD_hpRows(this, button);
       button(20, 330, 54, "<", () => { this.slot = this.slot === 1 ? 4 : this.slot - 1; });
@@ -112,6 +118,7 @@ function DLZMOD_hpOpen(jack, draft = DLZMOD_hpRead(jack), slot = 1, band = 0) {
     },
     onDestroy: function () {
       this.leaving = true;
+      if (DLZMOD_hpEditor === this) DLZMOD_hpEditor = null;
       PopupWindow.prototype.onDestroy.call(this);
       DLZMOD_repaintSoon();
     },
@@ -135,17 +142,22 @@ function DLZMOD_hpRows(p, button) {
 }
 
 function DLZMOD_hpRefresh(p) {
+  const count = DLZMOD_eqCount();
+  p.band = Math.min(p.band, count - 1);
   const values = p.draft, k = 2 + 3 * p.band;
   p.enabledButton.text = values[0] ? "EQ on" : "Bypassed";
   p.trim.text = "Preamp " + values[1] + " dB";
-  p.tabs.forEach((b, i) => { b.text = (i === p.band ? "• " : "") + (i + 1); });
+  p.tabs.forEach((b, i) => {
+    b.setVisible(i < count);
+    b.text = (i === p.band ? "• " : "") + (i + 1);
+  });
   p.controls[0].text = "Frequency  " + values[k] + " Hz";
   p.controls[1].text = "Gain  " + values[k + 1] + " dB";
   p.controls[2].text = "Q  " + values[k + 2];
   const saved = DLZMOD_hpRead(p.jack, p.slot);
   p.nameField.text = p.slot + "   " + (saved ? saved[0] : "Empty");
   let boost = values[1];
-  for (let i = 3; i < 32; i += 3) boost += Math.max(0, values[i]);
+  for (let i = 3; i <= 3 * count; i += 3) boost += Math.max(0, values[i]);
   p.warning = boost > 0 ? "Boosts can add up and clip. Lower the preamp before Apply."
     : "Apply to hear changes. Start with the headphone level down.";
   p.update();
@@ -156,7 +168,8 @@ function DLZMOD_hpEdit(p, i, min, max) {
   p.close();
   DLZMOD_askPassword("Enter a number from " + min + " to " + max, (raw) => {
     const v = typeof raw === "string" ? Number(raw) : NaN;
-    if (typeof raw === "string" && raw.trim() && Number.isFinite(v) && v >= min && v <= max) {
+    if (i >= 2 + DLZMOD_eqCount() * 3) showToast("Band is hidden");
+    else if (typeof raw === "string" && raw.trim() && Number.isFinite(v) && v >= min && v <= max) {
       p.draft[i] = Math.round(v * 100) / 100;
     } else showToast("Value out of range");
     reopen();

@@ -17,18 +17,23 @@ function DLZMOD_hpKeys() {
 
 // A mix recall must never switch a listener's correction or overwrite named profiles.
 function DLZMOD_hpSnapshot(snap) {
+  delete snap["dlzmod.eqBands"];
   for (const key of Object.keys(snap)) if (key.startsWith("dlzmod.hp.")) delete snap[key];
 }
 
 function DLZMOD_hpDefaults(data) {
-  Object.assign(data, DLZMOD_hpKeys());
+  Object.assign(data, DLZMOD_hpKeys(), { "dlzmod.eqBands": 10 });
 }
 
-// A power cut during a transition may have saved an intermediate attenuation.
+// Normalize the shared EQ count before the graph needs its first binding. A power cut during
+// a headphone transition may also have saved an intermediate attenuation.
 function DLZMOD_hpStart(get = globalThis.getDataKey, set = globalThis.setDataKey) {
+  if (typeof get !== "function" || typeof set !== "function") return;
+  const count = get("dlzmod.eqBands");
+  if (DLZMOD_eqCount(count) !== count) set("dlzmod.eqBands", 10);
   for (let i = 0; i < 4; i++) {
     const key = "dlzmod.hp." + i + ".fade";
-    if (typeof get === "function" && typeof set === "function" && get(key)) set(key, 0);
+    if (get(key)) set(key, 0);
   }
 }
 

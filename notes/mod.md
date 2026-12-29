@@ -251,6 +251,28 @@ power-down (`DLZMOD_rtaVu`) [static].
   85 %, High contrast 100 %, set at each message so a change of look shows
   at once; Mackie's own greys were too dim [sandbox].
 
+## EQ band count
+
+[static] Settings → DLZ Creator Modded → Display → EQ bands writes `dlzmod.eqBands`, a global hub setting.
+The app and server default to ten. Live writes and settings imports accept integers from 3 to 10.
+Older settings without the key keep the current choice. A mix snapshot cannot change it.
+A smaller count bypasses the higher filters immediately. Removing a boost or cut can change levels.
+Turn outputs down before switching. The count leaves the high-pass, headphone preamp, saved filter
+values and bypass flags alone.
+
+[static] The graph adds a live bypass condition to channel and master filters 4–10 during the
+pre-spectrum traversal, including duplicate master paths. Both sides of each headphone get
+the same condition. Blocks stay allocated. The first three are always in range. The headphone
+editor limits its selection and clip warning to the active range and keeps 32 values per curve.
+PageEQ uses the visible portion of the band array while open. Presets and profiles still carry
+all ten filters. Reset and Flat clear the visible filters. A recall replaces hidden values too.
+
+**Pending on both models**. Check the curve, hit targets, physical knobs and audio at
+3, 6 and 10, including a count change from another screen with band 10 selected. Save a boosted
+band 10 at 3, reboot, recall and restore 10. Check each headphone and both master sides.
+Compare mean and worst block headroom at 3 and 10 with the same nonzero gains, routing and
+spectrum. The host checks exercise bypass expressions only.
+
 ## Ten-band channel and master EQ
 
 - **Signal path** [static]: both graphs use the same band lists as the three stock filters, including
@@ -258,13 +280,13 @@ power-down (`DLZMOD_rtaVu`) [static].
   Each occurrence of band 3 is followed by a copy for each of bands 4-10 with its own keys. A zero
   gain skips the filter. HP, EQ bypass and spectrum tap positions are independent of band count.
   Run `tests/patches.sh` with the original graphs to check the order and every binding.
-- **Page** [static]: the widget's band configuration drives touch and curve drawing. *EQ 1-10* beside
+- **Page** [static]: the widget's band configuration drives touch and curve drawing. The numbered EQ button beside
   the EQ switch opens a numbered chooser for overlapping dots. Knobs 2-4 use the stand-ins for
   bands 4-10 (see [faderlink](components/faderlink.md)). The full-size's fifth knob sends a 0.1833
   step clamped to 0.1333-0.8667. The hub converts its direction to one band and returns that band's
   centre to faderlink. The ten centres lie between 0.1625 and 0.8375.
 - **Saved mixes** [static]: all three defaults tables add the same flat bell filters, preserving
-  the first four frequencies. The screen's Reset covers all ten. A preset or snapshot with three or
+  the first four frequencies. Reset covers the selected band range. A preset or snapshot with three or
   four bands flattens the missing gains on that strip. Other strips keep their settings.
 - **Recall limits** [static]: frequencies from 20 to 20,000 Hz, gains from -15 to +15 dB and Q
   from 0.1 to 15, inclusive ([DLZ Creator manual, p. 43](https://mackie.com/img/file_resources/DLZ%20CREATOR%20OM.pdf#page=43)).

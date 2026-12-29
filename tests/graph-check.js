@@ -162,7 +162,8 @@ check(JSON.stringify(hpSend) === JSON.stringify(pairs(nhp).map((i, k) => [i, 2 +
       chain[11].type === "Gain" && chain[11].p.gain === "DLZMOD_hpFade(" + k + "fade)" &&
       eq.every((b, i) => b.type === "EqBand" && b.p.kind === 0 && b.p.freq === v(2 + 3 * i) &&
         b.p.gain === v(3 + 3 * i) && b.p.q === v(4 + 3 * i) &&
-        b.p.bypass === "!" + v(0) + " || !" + v(3 + 3 * i)),
+        b.p.bypass === "!" + v(0) + " || !" + v(3 + 3 * i) +
+          (i >= 3 ? " || DLZMOD_eqHidden(@dlzmod.eqBands," + (i + 1) + ")" : "")),
     "headphones: linked trim, ten peaks and transition gain only on " + dest);
   }
 }
@@ -247,6 +248,7 @@ function checkEqBands() {
   for (let n = 4; n <= 10; n++) {
     for (const third of thirds) {
       const expected = JSON.parse(JSON.stringify(third).replace(/\.eq\.b3\./g, ".eq.b" + n + "."));
+      expected.p.bypass = "(" + expected.p.bypass + ") || DLZMOD_eqHidden(@dlzmod.eqBands," + n + ")";
       const at = withEq.indexOf(third) + n - 3;
       assert.deepStrictEqual(withEq[at], expected, "band " + n + " after " + JSON.stringify(third));
     }

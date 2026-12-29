@@ -405,3 +405,27 @@ test("controls: a channel knob on a phones mix; a side knob's own key is never t
     ctx.DLZMOD_ctlFader = null;
   }
 });
+
+test("shared EQ count: every permitted stop bounds the full-size dial and survives settings load", () => {
+  const key = "dlzmod.eqBands";
+  const defaults = {};
+  ctx.DLZMOD_hpDefaults(defaults);
+  assert.strictEqual(defaults[key], 10);
+  for (const n of [3, 4, 5, 6, 7, 8, 9, 10, -1, 2, 3.5, 11, "3", true, null, undefined]) {
+    const valid = Number.isInteger(n) && n >= 3 && n <= 10;
+    const expected = valid ? n : 10;
+    assert.strictEqual(ctx.DLZMOD_keyAllowed(key, n, { dlzmodLocal: true }), valid);
+    assert.strictEqual(ctx.DLZMOD_settingsMerge(defaults, { [key]: n }).state[key], expected);
+    const stored = { [key]: n };
+    ctx.DLZMOD_hpStart((k) => stored[k], (k, v) => { stored[k] = v; });
+    assert.strictEqual(stored[key], expected);
+    const snap = { [key]: n, "m.eq.b1.gain": 2, "m.eq.b10.gain": -2, "m.eq.b10.freq": 8000, "m.eq.b10.q": 2 };
+    ctx.DLZMOD_snapEq(snap);
+    assert.strictEqual(key in snap, false);
+    assert.strictEqual(snap["m.eq.b10.gain"], -2);
+    const msg = { eqBand: 0.8667 };
+    ctx.DLZMOD_eqDial = null;
+    ctx.DLZMOD_eqTurn(msg, (k) => k === key ? n : 0.8375);
+    assert.strictEqual(msg.eqBand, 0.1625 + (expected - 1) * 0.075);
+  }
+});

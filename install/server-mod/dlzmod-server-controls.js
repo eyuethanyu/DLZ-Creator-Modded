@@ -120,9 +120,14 @@ function DLZMOD_eqDirection(value, dial) {
   return Math.sign(value - dial.at);
 }
 
+function DLZMOD_eqCount(value) {
+  return Number.isInteger(value) && value >= 3 && value <= 10 ? value : 10;
+}
+
 // Only the full-size fifth knob uses this path. The screen sends the exact band position.
 // Keep at most one centre per band. A new selection by touch starts a new sequence.
 function DLZMOD_eqTurn(msg, get) {
+  const limit = DLZMOD_eqCount(get("dlzmod.eqBands"));
   const at = get("eqBand");
   if (!Number.isFinite(at)) return;
   if (!DLZMOD_eqDial || Math.abs(at - DLZMOD_eqDial.at) > 0.0001) {
@@ -134,8 +139,8 @@ function DLZMOD_eqTurn(msg, get) {
     delete msg.eqBand;
     return;
   }
-  const index = Math.round((at - 0.1625) / 0.075);
-  const next = Math.max(0, Math.min(9, index + direction));
+  const index = Math.min(limit - 1, Math.round((at - 0.1625) / 0.075));
+  const next = Math.max(0, Math.min(limit - 1, index + direction));
   dial.raw = msg.eqBand;
   dial.at = 0.1625 + next * 0.075;
   dial.sent = [dial.at, ...dial.sent.filter((v) => v !== dial.at)].slice(0, 10);
