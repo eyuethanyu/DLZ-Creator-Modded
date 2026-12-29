@@ -3,6 +3,7 @@
 ## v0.10.0
 
 - (DLZ FEATURE) Ten parametric EQ bands on channels and the main mix
+- (DLZ FEATURE) Add Off, Pre-EQ and Post-EQ modes to the EQ spectrum analyzer
 
 ## v0.9.1
 
