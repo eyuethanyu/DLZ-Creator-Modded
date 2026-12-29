@@ -17,6 +17,7 @@ function eqCard() {
   o.factory = path.join(o.state, "factory");
   o.user = path.join(o.presets, "eq");
   o.keys = {};
+  o.save = async () => true;
   o.get = (k) => o.keys[k];
   o.set = (k, v) => (o.keys[k] = v);
   o.file = "Channel.txt";
@@ -372,6 +373,17 @@ test("EQ import: headphones use only the confirmed named slot on both models, wi
     assert.match((await p.message(save)).text, /verified/);
     assert.strictEqual(p.keys[slot], old);
     p.set = (k, val) => (p.keys[k] = val);
+    p.save = async () => false;
+    assert.match((await p.message(save)).text, /busy or failed/);
+    assert.strictEqual(p.keys[slot], old);
+    p.save = async () => {
+      p.keys[slot] = "another editor";
+      return false;
+    };
+    assert.strictEqual((await p.message(save)).ok, false);
+    assert.strictEqual(p.keys[slot], "another editor");
+    p.keys[slot] = old;
+    p.save = async () => true;
     assert.ok((await p.message(save)).ok);
     assert.strictEqual(JSON.parse(p.keys[slot])[0], "Alternate");
     assert.strictEqual(p.keys["dlzmod.hp.0.live"], "unchanged");
@@ -424,6 +436,25 @@ test("EQ import: paired upload only to the card, bounded names, body and origin,
   assert.deepStrictEqual(ls(c.presets), [], "upload cannot save or apply");
   assert.deepStrictEqual(c.keys, {});
   assert.ok(!ctx.DLZMOD_updateWrite.running);
+});
+
+test("EQ import: staging preserves unrelated files and reports a failed flush after publication", async () => {
+  const c = eqBrowser();
+  const mine = path.join(c.dir, ".eq-upload.part");
+  fs.writeFileSync(mine, "existing");
+  const sync = ctx.DLZMOD_syncFile;
+  try {
+    ctx.DLZMOD_syncFile = async () => { throw Error("failed sync"); };
+    assert.match((await c.post("Staged.txt", one)).body, /before retrying/);
+    assert.strictEqual(fs.readFileSync(path.join(c.dir, "Staged.txt"), "utf8"), one);
+    assert.strictEqual(fs.readFileSync(mine, "utf8"), "existing");
+  } finally {
+    ctx.DLZMOD_syncFile = sync;
+  }
+  const table = fs.readFileSync(c.mounts, "utf8");
+  fs.writeFileSync(c.mounts, table.replace("mmcblk0p2", "mmcblk0p1"));
+  assert.strictEqual((await c.post("Wrong.txt", one)).status, 400);
+  assert.ok(!fs.existsSync(path.join(c.dir, "Wrong.txt")));
 });
 
 test("EQ import: upload rejects unmounted storage, loss of pairing, malformed bytes and disconnected writers", async () => {

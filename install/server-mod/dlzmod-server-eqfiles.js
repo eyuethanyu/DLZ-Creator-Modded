@@ -17,8 +17,25 @@ function DLZMOD_eqInputText(bytes) {
 // No import follows a symlink. The mod card supports FAT and exFAT here.
 async function DLZMOD_eqInputDir(root, mounts) {
   const fsp = require("fs").promises;
-  if (!root || root === "-" || !DLZMOD_uploadMounted(await fsp.readFile(mounts, "utf8"), root, true) ||
-      !(await DLZMOD_recReal(root))) throw Error("DLZDATA is missing. Check the SD card.");
+  const text = await fsp.readFile(mounts, "utf8");
+  const path = require("path");
+  const decode = (s) => s.replace(/\\([0-7]{3})/g, (_, oct) => String.fromCharCode(parseInt(oct, 8)));
+  const matches = text.split("\n").map((line) => line.split(" ")).filter((v) => v[1] && decode(v[1]) === root);
+  const card = matches.length === 1 && /^\/dev\/(mmcblk\d+)p2$/.exec(matches[0][0]);
+  if (!card || !DLZMOD_uploadMounted(text, root, true) || !(await DLZMOD_recReal(root))) {
+    throw Error("DLZDATA is missing. Check the SD card.");
+  }
+  if (mounts === "/proc/mounts") {
+    // Require the card holding the running root. Never infer the internal card from a disk number.
+    const disk = "/sys/block/" + card[1];
+    const type = await fsp.readFile(disk + "/device/type", "utf8");
+    const first = await fsp.readFile(disk + "/" + card[1] + "p1/dev", "utf8");
+    const mounted = await fsp.readFile("/proc/self/mountinfo", "utf8");
+    if (type.trim() !== "SD" || !mounted.split("\n").some((line) => {
+      const fields = line.split(" ");
+      return fields[4] === "/" && fields[2] === first.trim();
+    }) || path.resolve(root) !== root) throw Error("Use the data partition of the boot SD card.");
+  }
   return root + "/EQ Presets";
 }
 
@@ -132,10 +149,11 @@ async function DLZMOD_eqUpload(root, req, res, mounts = "/proc/mounts") {
 // The global transfer lock also excludes Load Settings and other mod uploads during this rename.
 async function DLZMOD_eqStage(root, dir, mounts, file, bytes, cookie) {
   const fsp = require("fs").promises;
-  const part = dir + "/.eq-upload.part";
+  const part = dir + "/.eq-" + require("crypto").randomBytes(12).toString("hex") + ".part";
   const dest = dir + "/" + file;
   if (DLZMOD_recNoRead()) throw Error("Stop recording before uploading.");
-  await DLZMOD_uploadPrepare(root, dir, mounts, [part]);
+  await DLZMOD_uploadPrepare(root, dir, mounts, []);
+  await DLZMOD_eqInputDir(root, mounts);
   const names = await DLZMOD_eqInputList(dir);
   if (names.length >= 128) throw Error("The EQ Presets folder already has 128 files.");
   if (names.some((n) => n.toLowerCase() === file.toLowerCase())) throw Error("File exists. Rename it before upload.");
@@ -151,12 +169,18 @@ async function DLZMOD_eqStage(root, dir, mounts, file, bytes, cookie) {
     if (!DLZMOD_pairValid(cookie)) throw Error("Pair this browser again.");
     const existing = await fsp.lstat(dest).catch((e) => e.code === "ENOENT" ? null : Promise.reject(e));
     if (existing) throw Error("File exists. Rename it before upload.");
+    await DLZMOD_eqInputDir(root, mounts);
     await fsp.rename(part, dest);
-    await DLZMOD_syncFile(dest);
-    DLZMOD_syncDir(dir, true);
-    DLZMOD_syncDir(root, true);
   } catch (e) {
     await fsp.rm(part, { force: true });
     throw e;
+  }
+  try {
+    await DLZMOD_syncFile(dest);
+    DLZMOD_syncDir(dir, true);
+    DLZMOD_syncDir(root, true);
+    if (await DLZMOD_eqRead(dir, file) !== bytes.toString("utf8")) throw Error("Readback differs");
+  } catch (e) {
+    throw Error("Upload reached the folder but verification failed. Check the card before retrying.");
   }
 }

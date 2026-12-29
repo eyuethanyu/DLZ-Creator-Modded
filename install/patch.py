@@ -1466,7 +1466,7 @@ SERVER_PATCHES = [
         # (dt: all values, yt: the mute buttons and held pads from a state, Qt: a pad's colour and light,
         # Et: the state save)
         'DLZMOD_SETTINGS_LOAD(e,t,a,i){DLZMOD_settingsLoad(e,i,(()=>ce("sd")),{live:{state:()=>dt,seed:yt,pad:Qt,save:()=>Et(!0)}})},'
-        'DLZMOD_EQ_IMPORT(e,t,a,i){DLZMOD_eqImportCommand(e,i,(()=>ce("sd")))},'
+        'DLZMOD_EQ_IMPORT(e,t,a,i){DLZMOD_eqImportCommand(e,i,(()=>ce("sd")),{save:()=>Et(!0)})},'
         # the installer's backup on the card: its state (anyone), Delete Backup (the mixer's own
         # screen only, DLZMOD_SCREEN_ONLY); ce("sd") is DLZDATA's mount point
         'DLZMOD_BACKUP(e,t,a,i){DLZMOD_backup(e,i,(()=>ce("sd")))},'

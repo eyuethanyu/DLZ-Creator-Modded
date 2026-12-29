@@ -13,7 +13,11 @@ a save. The hub re-reads both ends and compares the preview token before writing
 master share the user EQ folder. Headphone imports write one named slot, preserving
 the live profile. The ten relative band names come from the recall and reset hooks. Check a real
 user preset, stock list refresh and same-name recall after restart on both models before release.
-The host tests cover parsing, confirmation, disk readback and rollback.
+The host tests cover parsing, confirmation, disk readback and rollback. The hub requires the
+running root on SD partition 1 and the FAT data volume on the same SD disk, partition 2. It
+uses exclusive temporary files in the chosen folder. A power cut can strand a hidden part or
+undo file. Staged profiles need on-screen confirmation. Headphone slots wait for the normal
+serialized state writer to finish a forced save. A busy or failed save leaves a retry message.
 
 Where it lives: `install/card-core.sh` builds the card (used by the installer, `build-sd.sh` and the
 update package), `install/apply-mod.sh` places the mod's files (shared with the drop-in update),

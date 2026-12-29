@@ -2,6 +2,13 @@
 // concurrent media upload or settings restore can replace the file or the preset directory.
 var DLZMOD_eqPublishing;
 
+function DLZMOD_eqEditRefusal(cmd, a) {
+  if (DLZMOD_eqPublishing && a.type === "eq" && /^PRESET_(WRITE|RENAME|DELETE)$/.test(cmd)) {
+    return "EQ import in progress";
+  }
+  return "";
+}
+
 async function DLZMOD_eqImportCommand(args, send, root, o = {}) {
   if (!send || send.dlzmodLocal !== true) return;
   const a = args && typeof args === "object" ? args : {};
@@ -133,7 +140,7 @@ async function DLZMOD_eqSave(a, item, o) {
   const values = parsed.convert(a.filtersOnly);
   if (DLZMOD_recNoRead()) throw Error("Stop recording before importing.");
   if (dest.key) {
-    DLZMOD_eqSaveSlot(dest, a, preview.name, values, o);
+    await DLZMOD_eqSaveSlot(dest, a, preview.name, values, o);
   } else {
     await DLZMOD_eqSavePreset(dest, values, o);
   }
@@ -142,7 +149,7 @@ async function DLZMOD_eqSave(a, item, o) {
 
 // As in the headphone editor, change the named slot only. A paired editor could have saved
 // another curve while the SD card was read; repeat the slot check without yielding to it.
-function DLZMOD_eqSaveSlot(dest, a, name, values, o) {
+async function DLZMOD_eqSaveSlot(dest, a, name, values, o) {
   const get = o.get || globalThis.getDataKey;
   const set = o.set || globalThis.setDataKey;
   const current = DLZMOD_eqPhoneDest(a, name, o);
@@ -152,8 +159,10 @@ function DLZMOD_eqSaveSlot(dest, a, name, values, o) {
   try {
     set(dest.key, raw);
     if (get(dest.key) !== raw) throw Error("The headphone profile could not be verified.");
+    if (!o.save || !(await o.save())) throw Error("Settings save busy or failed. Verify the slot before retrying.");
+    if (get(dest.key) !== raw) throw Error("Slot changed while saving. Check the profile.");
   } catch (e) {
-    set(dest.key, dest.before || "");
+    if (get(dest.key) === raw) set(dest.key, dest.before || "");
     throw e;
   }
 }
@@ -187,7 +196,16 @@ async function DLZMOD_eqSavePreset(dest, values, o) {
     if (DLZMOD_recNoRead()) throw Error("The mixer started recording. Try again later.");
     await DLZMOD_eqPublish(part, final, dest, text);
   } finally {
-    await fsp.rm(part, { force: true });
+    await DLZMOD_eqCleanup(part);
+  }
+}
+
+// A private leftover cannot invalidate an already verified and synced save.
+async function DLZMOD_eqCleanup(file) {
+  try {
+    await require("fs").promises.rm(file, { force: true });
+  } catch (e) {
+    console.error("dlzmod: EQ temporary file cleanup:", e.code);
   }
 }
 
@@ -235,10 +253,11 @@ async function DLZMOD_eqPublish(part, file, dest, text) {
         keepUndo = true; // Keep the old bytes even if the rollback itself fails.
         await fsp.rename(undo, file);
       } else await fsp.unlink(file);
+      DLZMOD_syncDir(dest.dir, true);
       throw e;
     }
   } finally {
-    if (replacing && !keepUndo) await fsp.rm(undo, { force: true });
+    if (replacing && !keepUndo) await DLZMOD_eqCleanup(undo);
     DLZMOD_syncDir(dest.dir);
   }
 }
