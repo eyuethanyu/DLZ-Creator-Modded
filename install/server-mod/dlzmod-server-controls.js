@@ -101,6 +101,10 @@ function DLZMOD_ctlRemap(msg, conn, get = globalThis.getDataKey, lite = globalTh
 // from its last raw report or from a centre already sent. The step size distinguishes the two.
 // At a stop the step is truncated, but only one direction can reach that stop.
 function DLZMOD_eqDirection(value, dial) {
+  if (dial.clamp && dial.clamp.some((at) => Math.abs(at - value) < 0.0001)) {
+    dial.clamp = dial.clamp.filter((at) => Math.abs(at - value) >= 0.0001);
+    return 0;
+  }
   if (value <= 0.1334) return -1;
   if (value >= 0.8666) return 1;
   for (const [index, from] of [dial.raw, ...dial.sent].entries()) {
@@ -120,6 +124,18 @@ function DLZMOD_eqDirection(value, dial) {
   return Math.sign(value - dial.at);
 }
 
+// A clamp from the screen can arrive before the encoder receives its new centre.
+// Remember both possible starting points until the first step identifies its source.
+function DLZMOD_eqLimitChange(count, get) {
+  const at = get("eqBand");
+  const stop = 0.1625 + (count - 1) * 0.075;
+  if (!Number.isFinite(at) || at <= stop + 0.0001) return;
+  if (!DLZMOD_eqDial || Math.abs(at - DLZMOD_eqDial.at) > 0.0001) {
+    DLZMOD_eqDial = { at, raw: at, sent: [] };
+  }
+  DLZMOD_eqDial.stop = stop;
+}
+
 function DLZMOD_eqCount(value) {
   return Number.isInteger(value) && value >= 3 && value <= 10 ? value : 10;
 }
@@ -130,6 +146,14 @@ function DLZMOD_eqTurn(msg, get) {
   const limit = DLZMOD_eqCount(get("dlzmod.eqBands"));
   const at = get("eqBand");
   if (!Number.isFinite(at)) return;
+  if (DLZMOD_eqDial && Math.abs(at - DLZMOD_eqDial.at) > 0.0001 &&
+      Math.abs(at - DLZMOD_eqDial.stop) < 0.0001) {
+    const d = DLZMOD_eqDial;
+    d.clamp = [at, d.at];
+    d.sent = [at, d.at, ...d.sent].slice(0, 10);
+    d.at = at;
+    delete d.stop;
+  }
   if (!DLZMOD_eqDial || Math.abs(at - DLZMOD_eqDial.at) > 0.0001) {
     DLZMOD_eqDial = { at, raw: at, sent: [] };
   }
@@ -324,6 +348,7 @@ function DLZMOD_buttonOut(msg, conn, get = globalThis.getDataKey) {
 const DLZMOD_KNOB_KEYS = ["a.0.pan", "a.1.pan", "f.0.pan", "f.1.pan"];
 const DLZMOD_KNOB_STEP = 0.0125;
 function DLZMOD_knobCatch(key, value, hub, get = globalThis.getDataKey, set = globalThis.setDataKey) {
+  if (key === "dlzmod.eqBands") return DLZMOD_hpCountEdit(value, get, set);
   const s = (DLZMOD_knobCatchState = DLZMOD_knobCatchState || DLZMOD_KNOB_KEYS.map(() => ({ at: 0.5, was: null })));
   const taken = /^K\.([0-3])\.key$/.exec(key);
   if (taken) return DLZMOD_knobTaken(s, +taken[1], key, value, get, set);

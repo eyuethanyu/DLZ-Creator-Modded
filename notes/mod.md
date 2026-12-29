@@ -273,6 +273,20 @@ band 10 at 3, reboot, recall and restore 10. Check each headphone and both maste
 Compare mean and worst block headroom at 3 and 10 with the same nonzero gains, routing and
 spectrum. The host checks exercise bypass expressions only.
 
+[static] A live count edit and a settings import share one headphone transition. The hub
+includes each enabled or fading jack, even if its profile stays the same. It lowers both sides
+of every affected output to −90 dB, switches the settings, waits 45 ms, then restores levels.
+On a reduction the count changes first, before writing newly hidden filters. On an increase
+the channel and master filters and jack curves go first. Named slots stay outside the DSP.
+An overlapping Apply contributes the latest request per jack and superseded timers stop.
+The hub defers saving through the last fade. A setter failure restores the prior values while
+quiet. If the hub cannot confirm that rollback it holds attenuation and defers saving until
+a shared transition succeeds. A failed load should be retried with the output levels down.
+
+[static] On the full-size the hub keeps both the old encoder location and the new upper
+stop during a count reduction. It recognizes a backward click from either centre and ignores
+late echoes of the clamp. The XS uses the same band picker and has no fifth selector knob.
+
 ## Ten-band channel and master EQ
 
 - **Signal path** [static]: both graphs use the same band lists as the three stock filters, including

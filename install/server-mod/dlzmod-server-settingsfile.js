@@ -89,7 +89,7 @@ function DLZMOD_settingsMerge(base, file) {
       DLZMOD_settingsFits(k, base[k], file[k]);
     if (ok) {
       out[k] = file[k];
-      if (k.startsWith("dlzmod.hp.")) headphones[k] = file[k];
+      if (k.startsWith("dlzmod.hp.") || k === "dlzmod.eqBands") headphones[k] = file[k];
       taken++;
     } else left.push(k);
   }
@@ -661,14 +661,26 @@ function DLZMOD_settingsKeep(p, state, bootId) {
 // ---- the values, live. live: stock's own ({state: all its values, seed: its mute buttons and held pads
 // from a state, pad: a pad's colour and light, save: the state save, forced}, patch.py)
 
+// A count change can expose an old boost even if the file places its new gain last.
+// Pass the full filter edits to the same switch as the headphone profiles.
+function DLZMOD_settingsStrips(headphones, differ, state) {
+  const strips = {};
+  if (Object.hasOwn(headphones, "dlzmod.eqBands") || DLZMOD_hpBatch || DLZMOD_hpUnsettled) {
+    for (const k of differ) if (/^(?:[ipv]\.\d+|[sm])\.(?:eq\.|procBypass$)/.test(k)) strips[k] = state[k];
+  }
+  return strips;
+}
+
 // value by value as a snapshot is loaded (stock's setDataKey: the screen, dspserver, faderlink and the
 // saved state all get it), only what differs from now. The pads last. Returns how many differ
 async function DLZMOD_settingsApply(live, state, set = globalThis.setDataKey, later = setTimeout, headphones = state) {
   const now = live.state();
   const differ = Object.keys(state).filter((k) => JSON.stringify(state[k]) !== JSON.stringify(now[k]));
   const padOf = (k) => (/^B\.\d+\.\d+\./.exec(k) || [""])[0];
-  await DLZMOD_hpRestore(live, headphones, set, later);
-  const direct = differ.filter((k) => !padOf(k) && !k.startsWith("dlzmod.hp."));
+  const strips = DLZMOD_settingsStrips(headphones, differ, state);
+  await DLZMOD_hpRestore(live, headphones, set, later, strips);
+  const direct = differ.filter((k) => !padOf(k) && !k.startsWith("dlzmod.hp.") &&
+    k !== "dlzmod.eqBands" && !Object.hasOwn(strips, k));
   for (const k of direct) set(k, state[k]);
   // as stock sets it for a screen's change of One Tap
   if (differ.includes("settings.rec.onetap") && !now.hw_amix) set("hw_rec_ban", state["settings.rec.onetap"]);

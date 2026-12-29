@@ -429,3 +429,29 @@ test("shared EQ count: every permitted stop bounds the full-size dial and surviv
     assert.strictEqual(msg.eqBand, 0.1625 + (expected - 1) * 0.075);
   }
 });
+
+test("full-size EQ dial: the encoder can still be at B10 when the screen clamps to B3 through B7", () => {
+  for (let n = 3; n <= 7; n++) {
+    for (const first of ["before", "after"]) {
+      ctx.DLZMOD_eqDial = null;
+      const count = "dlzmod.eqBands";
+      const centre = (i) => 0.1625 + 0.075 * (i - 1);
+      const state = { [count]: 10, eqBand: centre(10) };
+      const get = (k) => state[k], set = (k, v) => { state[k] = v; };
+      assert.ok(ctx.DLZMOD_knobCatch(count, n, {}, get, set));
+      const stop = state.eqBand = centre(n);
+      assert.strictEqual(state[count], n);
+      const msg = { eqBand: first === "before" ? 0.6542 : Math.max(0.1333, stop - 0.1833) };
+      ctx.DLZMOD_eqTurn(msg, get);
+      assert.strictEqual(msg.eqBand, centre(n - 1));
+      state.eqBand = msg.eqBand;
+      const echo = { eqBand: stop };
+      ctx.DLZMOD_eqTurn(echo, get);
+      assert.deepStrictEqual(echo, {});
+      const back = { eqBand: first === "before" ? 0.4709 : Math.max(0.1333, centre(n - 1) - 0.1833) };
+      ctx.DLZMOD_eqTurn(back, get);
+      assert.strictEqual(back.eqBand, centre(n - 2));
+    }
+  }
+  ctx.DLZMOD_eqDial = null;
+});

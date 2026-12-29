@@ -198,3 +198,131 @@ test("headphones: settings import after Apply finishes last, save waits for the 
   assert.strictEqual(ctx.DLZMOD_hpBusy(), false);
   assert.strictEqual(ctx.DLZMOD_settingsState.setting, false);
 });
+
+test("EQ recall: every hardware jack is down during the shared switch, independent of file order", async () => {
+  const curve = (db) => JSON.stringify([1, -10, ...Array(9).fill([2000, 0, 1]).flat(), 12000, db, 2]);
+  for (const lite of [true, false]) for (const count of [3, 10]) {
+    const previous = count === 3 ? 10 : 3;
+    const key = "dlzmod.eqBands", strip = "m.eq.b10.gain";
+    const state = { [key]: previous, [strip]: previous === 3 ? 15 : 0 };
+    const jacks = Array.from({ length: lite ? 2 : 4 }, (_, i) => "dlzmod.hp." + i + ".");
+    for (let j = 0; j < 4; j++) {
+      const base = "dlzmod.hp." + j + ".";
+      state[base + "live"] = curve(previous === 3 ? 6 : 0);
+      state[base + "fade"] = 0;
+      state[base + "1"] = "";
+    }
+    const p = jacks.at(-1), raw = curve(count === 3 ? 6 : 0);
+    const mix = { [strip]: count === 3 ? 15 : 0, [key]: count, [p + "live"]: raw,
+      [p + "1"]: JSON.stringify(["New", JSON.parse(raw)]), "m.eq.b10.freq": 12000, "m.eq.b10.q": 2 };
+    if (lite) mix["dlzmod.hp.2.live"] = raw;
+    state["m.eq.b10.freq"] = 1000;
+    state["m.eq.b10.q"] = 1;
+    const timers = [], writes = [], saves = [];
+    const set = (k, v) => {
+      state[k] = v;
+      writes.push({ k, ...state });
+    };
+    const io = { state: () => state, seed() {}, pad() {}, save: () => saves.push({ ...state }) };
+    ctx.isDLZLite = lite;
+    const merged = ctx.DLZMOD_settingsMerge(state, mix);
+    const load = ctx.DLZMOD_settingsApplySaved(io, merged.state, set, (f) => timers.push(f), merged.headphones);
+    while (timers.length) timers.shift()();
+    await load;
+    for (const step of writes) {
+      if (step.k === key || step.k.endsWith(".live") || step.k.endsWith(".1")) {
+        assert.ok(jacks.every((jack) => step[jack + "fade"] === -90));
+      }
+      if (step[key] === 10) assert.strictEqual(step[strip], 0, "a hidden master gain never goes live");
+      if (step[key] === 10) assert.strictEqual(JSON.parse(step[p + "live"])[30], 0);
+      assert.ok(!step.k.startsWith("dlzmod.hp.2.") || !lite);
+    }
+    assert.strictEqual(saves.length, 1);
+    assert.strictEqual(saves[0][key], count);
+    assert.strictEqual(saves[0][p + "live"], raw);
+    assert.strictEqual(saves[0][p + "1"], mix[p + "1"]);
+    for (const jack of jacks) assert.strictEqual(saves[0][jack + "fade"], 0);
+    delete ctx.isDLZLite;
+  }
+});
+
+test("EQ settings: a count edit holds an in-flight Apply and coalesces later requests at low level", async () => {
+  const key = "dlzmod.eqBands", base = "dlzmod.hp.0.", other = "dlzmod.hp.1.";
+  const curve = (gain) => [1, -2, ...Array(9).fill([1000, 0, 1]).flat(), 12000, gain, 1];
+  const initial = JSON.stringify(curve(6));
+  const state = { [key]: 3, [base + "live"]: initial, [other + "live"]: initial,
+    [base + "fade"]: 0, [other + "fade"]: 0 };
+  const timers = [], log = [];
+  const read = (k) => state[k];
+  const write = (k, v) => { state[k] = v; log.push({ k, ...state }); };
+  const later = (fn) => timers.push(fn);
+  ctx.DLZMOD_hpChange({ jack: 0, values: curve(-1) }, read, write, true, later);
+  assert.ok(ctx.DLZMOD_hpCountEdit(10, read, write, later));
+  ctx.DLZMOD_hpChange({ jack: 0, values: curve(-3) }, read, write, true, later);
+  ctx.DLZMOD_hpCountEdit(7, read, write, later);
+  ctx.DLZMOD_hpCountEdit(10, read, write, later);
+  const done = ctx.DLZMOD_hpBatch.done;
+  assert.ok(ctx.DLZMOD_hpBusy());
+  while (timers.length) timers.shift()();
+  assert.ok(await done);
+  for (const step of log) {
+    if (step.k === key || step.k.endsWith(".live")) {
+      assert.strictEqual(step[base + "fade"], -90);
+      assert.strictEqual(step[other + "fade"], -90);
+    }
+    if (step[key] === 10) assert.strictEqual(JSON.parse(step[base + "live"])[30], -3);
+  }
+  assert.strictEqual(state[key], 10);
+  assert.strictEqual(state[base + "fade"], 0);
+  assert.strictEqual(state[other + "fade"], 0);
+  assert.strictEqual(ctx.DLZMOD_hpBusy(), false);
+});
+
+test("EQ recall: failed switch or curve writes restore the old pair before any gain returns", async () => {
+  const key = "dlzmod.eqBands", base = "dlzmod.hp.0.", live = base + "live", fade = base + "fade";
+  const curve = (gain) => JSON.stringify([1, 0, ...Array(9).fill([200, 0, 1]).flat(), 12000, gain, 1]);
+  for (const [start, fail] of [[10, key], [3, key], [10, live], [3, live], [10, base + "1"]]) {
+    const old = { [key]: start, [live]: curve(start === 3 ? 6 : 0), [fade]: 0, [base + "1"]: "" };
+    const state = { ...old }, timers = [], views = [];
+    const set = (k, v) => {
+      state[k] = v;
+      views.push({ ...state });
+      if (k === fail && v !== old[k]) throw new Error("write failed after publish");
+    };
+    const wanted = { [key]: start === 3 ? 10 : 3, [live]: curve(start === 3 ? 0 : 6),
+      [base + "1"]: JSON.stringify(["Loaded", JSON.parse(curve(4))]) };
+    const result = ctx.DLZMOD_hpRestore({ state: () => state }, wanted, set, (fn) => timers.push(fn));
+    while (timers.length) timers.shift()();
+    await assert.rejects(result, /headphone EQ change failed/);
+    assert.deepStrictEqual(state, old);
+    for (const step of views) {
+      if (step[fade] <= -90) continue;
+      assert.strictEqual(step[key], start);
+      assert.strictEqual(step[live], old[live]);
+    }
+    assert.strictEqual(ctx.DLZMOD_hpBusy(), false);
+  }
+});
+
+test("EQ recall: a failed rollback holds the output down until a new request completes", async () => {
+  const key = "dlzmod.eqBands", live = "dlzmod.hp.0.live", fade = "dlzmod.hp.0.fade";
+  const old = JSON.stringify([1, 0, ...Array(10).fill([500, 1, 1]).flat()]);
+  const reduced = JSON.stringify([1, -4, ...Array(10).fill([500, 2, 1]).flat()]);
+  const state = { [key]: 3, [live]: old, [fade]: 0 }, timers = [];
+  const io = { state: () => state }, later = (fn) => timers.push(fn);
+  const set = (k, v) => { state[k] = v; };
+  const change = ctx.DLZMOD_hpRestore(io, { [key]: 10, [live]: reduced }, (k, v) => {
+    if (k === key || (k === live && v === old)) throw new Error("cannot restore");
+    set(k, v);
+  }, later);
+  while (timers.length) timers.shift()();
+  await assert.rejects(change, /headphone EQ change failed/);
+  assert.strictEqual(state[fade], -90);
+  assert.ok(ctx.DLZMOD_saveDeferred(), "a partial pair cannot become the restart state");
+  const retry = ctx.DLZMOD_hpRestore(io, { [key]: 3 }, set, later);
+  assert.strictEqual(state[fade], -90);
+  while (timers.length) timers.shift()();
+  await retry;
+  assert.strictEqual(state[fade], 0);
+  assert.strictEqual(state[live], old);
+});
