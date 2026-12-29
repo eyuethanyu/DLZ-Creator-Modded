@@ -72,7 +72,7 @@ printf '%s\n' '# Readme' '## Legal' 'GPL-3.0 only.' > "$T/README.md"
 stop "no GPL paragraph in the README" "no paragraph" v0.4.0
 
 # the real files: the current VERSION's section must give notes (an empty section right after the bump
-# is fine: the release PR fills it)
+# is fine: PRs for milestone issues fill it)
 v=$(tr -d '\r\n' < "$REPO/VERSION")
 if (cd "$REPO" && bash install/release/release-notes.sh "$v" > /dev/null 2> "$T/err"); then ok "the repo's own $v notes"
 elif grep -q "is empty" "$T/err"; then ok "the repo's own $v section is still empty (right after the bump)"

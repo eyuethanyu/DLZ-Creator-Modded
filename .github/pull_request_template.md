@@ -1,4 +1,4 @@
-<!-- Into `develop` (GitHub suggests `main`: switch the base). Use "Refs #N", not "Fixes #N": the maintainer closes the issue after the merge. -->
+<!-- Base every PR on main and target main. Use Refs #N for each issue so the maintainer can verify completion after merge. -->
 
 Refs #
 

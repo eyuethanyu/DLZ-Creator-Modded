@@ -22,7 +22,7 @@ backup the installer makes.
 
 **What you need**
 
-- A DLZ Creator XS or DLZ Creator on firmware 1.2.0 build 1731 (Settings → About), a microSD card of
+- A DLZ Creator XS or DLZ Creator on firmware 1.2.0 build 1731 (Settings â†’ About), a microSD card of
   16 GB or more and a card reader
 - Windows with Git Bash, Node.js 18 or later (the UI sandbox and the app and server mods' unit tests) and
   Chrome (sandbox screenshots; another Chromium with `CHROME=<path>`)
@@ -42,7 +42,7 @@ backup the installer makes.
   has it
 
 - For the release build only: Docker Desktop (`winget install Docker.DockerDesktop`) with WSL
-  integration for **Ubuntu** (Settings → Resources → WSL integration). It need not start with
+  integration for **Ubuntu** (Settings â†’ Resources â†’ WSL integration). It need not start with
   Windows ("Start Docker Desktop when you sign in" off): start it before a release build. The build
   runs in the pinned build environment (`install/release/buildenv/`), the same as GitHub's
 
@@ -105,7 +105,7 @@ organised: "GitHub workflow" below and [CONTRIBUTING.md](../CONTRIBUTING.md).
 
 | File | Contents |
 |---|---|
-| `CHANGELOG.md` | Plain-language changelog: each PR that finishes a milestone issue adds its bullet. The roadmap is on GitHub: [issues](https://github.com/Oulsen/DLZ-Creator-Modded/issues) and the [board](https://github.com/users/Oulsen/projects/2) |
+| `CHANGELOG.md` | Plain-language changelog: each PR that finishes a milestone issue adds its bullet. The roadmap is in the [issues for this fork](https://github.com/eyuethanyu/DLZ-Creator-Modded/issues). |
 | `notes/architecture.md` | Processes, IPC, message protocol, data model: start here |
 | `notes/system.md` | OS layer: boot, network, ports, security, persistence, package ownership |
 | `notes/components/` | One page per component: Node backend, glesgui, dspserver, mixer graph, faderlink, firmware update |
@@ -216,7 +216,7 @@ The repo is public, so what goes into it is limited by what the project may publ
 | `ui-sandbox/fake-vu-live.js` | browser | Moving fake meter levels that follow the faders, loaded into the sandbox page by the shim (off with `/?novu`) |
 | `installer-shot.py` | WSL (Pillow) | Render an installer screen (`ui.py`) as a PNG, upright, as it will look on the mixer |
 | `installer-mockup.py` | WSL (Pillow) | Every screen of a real install as PNGs, an animated spinner and one overview sheet (look checks); `--no-sheet docs/images/install` renders the install guide's screens, `--check docs/images/install` says whether they are current, and fails when a progress line does not fit one row |
-| `brand.py` | WSL (Pillow) | The MODDED sticker as the README's image and the repo's social preview, and the browser tab's icon (`python3 dev/brand.py docs/images/brand`); the social preview is uploaded by hand under GitHub's Settings → General |
+| `brand.py` | WSL (Pillow) | The MODDED sticker as the README's image and the repo's social preview, and the browser tab's icon (`python3 dev/brand.py docs/images/brand`); the social preview is uploaded by hand under GitHub's Settings â†’ General |
 
 WSL setup: "Getting started" above.
 
@@ -280,7 +280,7 @@ else. Before writing to the image it checks that every tool and mod file it need
 build deletes the half-built image.
 `DLZMOD_UUID=<uuid> SOURCE_DATE_EPOCH=<seconds>` make two builds of the same dump identical. It generates the boot visuals
 from the image's own originals and applies the UI mods; the
-version shown in Settings (and on the installer's screens) comes from `VERSION` (bumped in `develop`
+version shown in Settings (and on the installer's screens) comes from `VERSION` (bumped by PR into `main`
 right after a release: "Version bump" below). Flash `build/dlz-sd-vX.Y.Z.img` with balenaEtcher (re-select the file
 after a rebuild, and never rebuild while a flash is running; cancel Windows' format prompt). Card out = stock firmware. Power off before pulling the card.
 
@@ -387,7 +387,7 @@ the older commit and push again, or push its package from before: `bash dev/push
 build/push/dlzmod-v0.2.0-dev-<commit>.tar`. A refused file is not tried again by itself (the Mod page offers Install for it); a new build is a new
 file.
 
-**An older version** (a patch to try, "Patches" below, on a card that runs `develop`): from v0.6.1 on
+**An older version** (a patch to try on a dev card running a newer build): from v0.6.1 on
 the updater takes an older package when it is signed with the dev key (only a dev card trusts it;
 a release package is never taken older, on any card). `push.sh` says it is a downgrade; push the
 newer build again afterwards. A card whose updater is from before v0.6.1 refuses it: install the
@@ -402,9 +402,9 @@ the installer image and an update from a card running the previous release.
 
 ## GitHub workflow
 
-The roadmap is the issues on GitHub and the board
-([project 2](https://github.com/users/Oulsen/projects/2)). Notes hold the lasting knowledge; an
-issue's technical notes point to the note section instead of copying it.
+The [issues in this fork](https://github.com/eyuethanyu/DLZ-Creator-Modded/issues) are the roadmap.
+Read the issue and every comment before starting work. Ask the owner before opening a new issue.
+Keep lasting knowledge in the notes and link to it from each issue.
 
 - **Issue titles** in plain language, with a type prefix: `(DLZ FEATURE)` something the mod lets
   the mixer do, `(DLZ BUG)` stock Mackie behaviour, `(MOD FEATURE)` the mod itself (install, updates, safety,
@@ -445,55 +445,47 @@ issue's technical notes point to the note section instead of copying it.
   then put together on the PR's branch, one commit per issue, the fast tests run over the whole.
   An issue that fails its drop-in gets a fix commit, or its commit leaves the PR and the issue
   moves to the next one; the rest merges. While the maintainer looks at one PR on the mixer, the
-  next is coded. 3-5 issues per PR keep the agents within a Pro plan's usage. The squash makes the
-  PR one commit in `develop`; the changelog still gets a bullet per issue.
+  next is coded. Run the fast tests on the combined diff and keep one changelog bullet per
+  completed user-facing issue.
 - **Issue body**: "What's wrong" / "What it adds" (plain, changelog tone), "Done when" (checklist,
   tested), "Technical notes" (short: approach, risk, device-review tier, test group, pointer
   to the notes; long work details in a collapsed `<details>` block), "Related". The note rules above
   apply.
-- **Life cycle** (board Status):
+- **Life cycle** (board Status where available):
 
   ```
-  Todo ──planned for the next version──> Next Version ──work starts──> In progress
-  ──PR merged (Refs #N), issue closed──> Fixed in develop ──release on main──> Released
+  Todo â†’ Next Version â†’ In progress â†’ Fixed in main â†’ Released
   ```
 
-  "Next Version" holds the next milestone's issues that have not started; after a release the
-  following milestone's issues move into it. The fast tests run before the PR; the mixer test (a
-  drop-in of the PR branch on the dev card, `dev/push.sh`) comes after the review and the device
-  review, before the merge ("On the mixer before the merge" below). What can only be seen later (an install log on the next
-  install) is noted in the issue's "Done when" and checked at the release ("Releases", step 4).
-  After the merge the issue is closed by hand with "Fixed in develop, comes with vX.Y.Z." and its
-  card goes to "Fixed in develop", so the milestone's progress shows what is done; "Fixed in develop" = in `develop`, not on `main` yet, "Released" =
-  on `main`. Work PRs say `Refs #N` (one per issue): `develop` is not the default branch, so `Fixes #N` would do
-  nothing there. The board's "Item closed" workflow is off (it would move a closed card past "Fixed
-  in develop").
-- **Branches**: `develop` for work and tests, `main` for releases (and patches to them, below). Nothing is committed to
-  either directly: every change gets its own branch from `develop` (`fix/...`, `feature/...`,
-  `docs/...`) and a PR into `develop`, **squash-merged** (one commit per change; the `develop`
-  ruleset allows nothing else). The one exception is a patch ("Patches" below). The maintainer
-  bypasses the rulesets `develop` and `main`, so each also has a ruleset without any bypass, `develop
-  stays` and `main stays`: nobody can delete the branch or force-push it, fast-forward pushes go
-  through. To really delete one, change that ruleset first.
-- **Review**: every PR into `develop` gets a review before it is merged, also a small one that only
-  changes docs. A contributor's PR: the maintainer reviews it (`.github/CODEOWNERS` requests that
-  once the repo is public; a ruleset makes it required). The maintainer's own PRs: right after the
-  PR opens, the maintainer runs one review pass by an AI reviewer on the opened PR (`/code-review`,
-  Claude Code's built-in review skill), so the whole diff that will be merged is read (bugs,
-  failure paths, what the tests cannot see). A docs-only PR gets no reviewer agent:
-  Claude reads it itself for consistency with the other docs and correctness. Findings are fixed as
-  new commits on the PR, or named in the PR description as accepted, before the merge; Claude
-  checks the fixes itself, without a second reviewer pass. Reviews are kept lean on purpose (a Pro
-  plan's usage).
+  Put planned work in "Next Version" and move it to "In progress" when work starts. Use
+  `Refs #N` for each related issue in a PR. Closing keywords such as `Fixes #N` can close issues
+  automatically when GitHub merges a PR into the default branch. Review the merged changes and
+  issue comments first. For each completed feature or bug, comment with the PR, merge commit,
+  expected version and pending checks, then close it as "Fixed in main". Leave incomplete work,
+  research and checklist references open. Record deferred checks such as the next install log in
+  "Done when" and verify them on the release candidate ("Releases", step 3). Move shipped items
+  to "Released" only after publication.
+- **Branches**: branch from the current `origin/main` for every change. For example, after
+  `git fetch origin`, run `git switch --no-track -c feature/123-name origin/main` in a clean checkout.
+  Push the topic branch (`git push -u origin HEAD`) and open a PR against `main`. Use the same
+  base for fixes, docs, patches, version bumps and release preparation. Keep `main` protected.
+  Only the owner approves and merges PRs. Agents push fixes and conflict resolutions to their
+  topic branches.
+- **Review**: run the fast tests, then open a draft PR. Assign an independent reviewer agent to
+  the whole diff, including docs-only changes. Read the linked issues and all comments. Post
+  the review on the PR as a comment with the head commit, findings, tests and verdict. Fix
+  findings in new commits on the PR and have a fresh reviewer check the result. Record any
+  outstanding risks for the owner. Mark ready for owner review once independent review is
+  positive and checks pass on the current head.
 - **On the mixer before the merge**: only for a PR that changes the mod or anything else that runs
   on the mixer (the app or server mod, `patch.py`, units, the updater, `install/**`); docs and DEV
-  PRs go straight from the review to the merge. Such a PR goes `/pr` → `/code-review` → fixes →
-  device review (`.claude/skills/device-review`, at the change's tier, on the PR's final diff) → a
+  PRs go straight from the review to the merge. Such a PR goes `/pr` â†’ `/code-review` â†’ fixes â†’
+  device review (`.claude/skills/device-review`, at the change's tier, on the PR's final diff) â†’ a
   drop-in of the PR branch on the dev card (`dev/push.sh`, "Dev card" above), where the maintainer
-  looks at it → merge. A PR with several issues ("Several issues in one PR" above) goes this way once. So `develop` only holds changes that were reviewed for the device and seen on the mixer. A
-  fix from the device review or the drop-in is a new commit on the PR; the device review reads it
-  again at its tier, and the drop-in shows it. A change a drop-in cannot carry (a full install, see
-  "Dev card") gets its device review before the merge and is tried with the next dev install image.
+  looks at it â†’ merge. A PR with several issues follows this process once. For each fix from
+  the device review or the drop-in, add a new commit and repeat the review and the drop-in.
+  For full-install changes ("Dev card"), do the device review before the merge and test with
+  the next dev install image.
   A PR that adds blocks to the audio graph (a new effect, channel or receiver) also measures the
   audio core's headroom before and after on the dev card (`dev/dsp-headroom.sh`; end with a reboot,
   its measuring copy restarts dspserver) and adds a row to the DSP budget in
@@ -501,43 +493,34 @@ issue's technical notes point to the note section instead of copying it.
   An image (installer, dev or release
   card) still gets a device review for what it adds beyond the merged PRs: build scripts, the card,
   the installer.
-- **Release PR**: `develop` → `main` only carries reviewed changes, and still
-  gets one final `/code-review` pass on the whole release diff before the fast-forward (how the PRs
-  fit together); besides that its check is the changelog section, the list of released issues and that
-  the release files are the tested ones; it is fast-forwarded, not merged with the button
-  ("Releases").
-- **Releases**: a PR `develop` → `main`, **fast-forwarded**, not merged with GitHub's button: its
-  merge methods all add commits (a merge commit, or rewritten copies), which would leave `develop`
-  behind `main`. Nothing is merged into `develop` from the release build until the tag, so the built
-  commit, `develop`'s tip and the PR's head are one commit (`release.sh check` and `ready` fetch
-  `origin` and stop, naming the commits, when `develop` moved). In order:
-  1. Make the release build from `develop`'s tip and test it (its `package.env` names that commit;
-     the build also leaves a dev installer image of that commit in `build/devcard/`, for a new dev
-     card: the `release-build` skill). The PC builds unsigned, in the same build environment as
-     GitHub: the image is the one GitHub builds from the tag (step 5 compares them), so the mixer
-     test holds for the published files.
-  2. Open the release PR `develop` → `main` and review it: a final `/code-review` on
-     the PR, findings fixed (a fix PR into `develop`, then back to step 1) or named in the PR as
-     accepted, before step 3.
-  3. Right before it, `bash .claude/skills/release-build/release.sh ready`: `READY` with the push
-     command only when the build is still `origin/develop`'s tip and `main` can fast-forward to it.
-     The maintainer moves `main` to the PR's head commit:
-     `git fetch origin && git push origin <commit>:main` (no `--force`: git refuses anything that is
-     not a fast-forward). GitHub then shows the PR as merged, and `main` and `develop` are the same
-     commit. The ruleset on `main` needs the maintainer on its bypass list in mode "Always" (not "Pull
-     requests only") for this push; force pushes stay blocked. "Automatically delete head branches"
-     (GitHub: Settings, General) must stay off: the PR counts as merged, so with it on GitHub deletes
-     `develop`, its head branch, and moves the open PRs on it to `main` (v0.5.0; the commits stay on
-     `main`, so with the commit just pushed there: `git push origin <commit>:refs/heads/develop`, then
-     for each moved PR `gh pr edit <n> --base develop`).
-     `ready` refuses while it is on. So merged feature branches stay on GitHub until deleted by hand.
-  4. Check the milestone: `gh issue list --milestone vX.Y.Z --state open` is empty (an open one
-     moves to the next milestone or holds the release), and the "Done when" items noted for later
-     on its closed issues (an install log seen at the next install) are seen on the release
-     candidate and ticked; the `## vX.Y.Z` section of `CHANGELOG.md` lists exactly its closed issues
-     (`--state closed`), and the bullet of an issue moved to the next milestone moves with it. Then
-     move its cards from "Fixed in develop" to "Released" and close the milestone.
-  5. An annotated tag on that commit: `git tag -a vX.Y.Z -m vX.Y.Z <commit> && git push origin vX.Y.Z`.
+- **Releases**: all release files must come from the same tested commit on `main`.
+  1. Review all changes on `main` since the last published tag together, including interactions
+     across PRs. Check `VERSION`, the milestone and the changelog. If files need edits, open a
+     preparation PR from a short-lived branch such as `release/vX.Y.Z` off `origin/main` into
+     `main`. Complete review and wait for the owner to merge it. If the tree is already ready,
+     proceed directly to the build.
+  2. Fetch `origin`, check out `origin/main` in a clean worktree and record its full SHA
+     (`git rev-parse origin/main`). Run `bash .claude/skills/release-build/release.sh build`
+     and `bash .claude/skills/release-build/release.sh check`. The PC builds unsigned in the
+     same pinned environment as GitHub. Verify the commit in `package.env`, review the image,
+     then test it on the mixer. The build also leaves a dev installer image of the same commit
+     in `build/devcard/` for a new dev card. See the
+     [release build skill](../.claude/skills/release-build/SKILL.md).
+  3. Check the milestone with `gh issue list --milestone vX.Y.Z --state open`. Resolve or move
+     open items and verify deferred "Done when" checks on the candidate. Match the user-facing
+     closed issues to the `## vX.Y.Z` section of `CHANGELOG.md` and move any deferred bullet
+     with its issue. Make any corrections by PR into `main` and repeat the build and tests.
+  4. Immediately before tagging, run `bash .claude/skills/release-build/release.sh ready`.
+     Require `READY` and verify the tested SHA still equals the fetched `origin/main` tip.
+     If `main` advances, review the new changes and repeat steps 2â€“4 on the new commit.
+  5. The maintainer creates and pushes an annotated tag on the **tested main commit**.
+     Confirm that `HEAD` is still the SHA recorded in step 2 and `VERSION` names the intended release.
+
+     ```bash
+     version=$(tr -d '\r\n' < VERSION)
+     git tag -a "$version" -m "$version" HEAD && git push origin "refs/tags/$version"
+     ```
+
      The tag's workflow (`.github/workflows/release.yml`) checks it (annotated, on `main`, `VERSION`
      the same, a `## vX.Y.Z` section in `CHANGELOG.md` that is not empty) and makes a **draft**
      release with the notes from `install/release/release-notes.sh`: the section grouped under the
@@ -550,7 +533,7 @@ issue's technical notes point to the note section instead of copying it.
      `SHA256SUMS` (`install/release/ci-build.sh`): the installer image, and the update file (`.tar` +
      `.tar.sig`) only when a card can take it as a drop-in, that is unless `reinstall-below` is this
      version ([notes/updates.md](../notes/updates.md), "Release files"). Then, on the PC, check the
-     draft against the tested build of step 1:
+     draft against the tested build of step 2:
      `bash .claude/skills/release-build/release.sh compare vX.Y.Z` downloads the draft, runs
      `sha256sum -c SHA256SUMS`, and checks that its image and tar are the PC's byte for byte and that
      the signature verifies with `install/keys/release.pub`; it refuses a build that is not of the
@@ -562,6 +545,7 @@ issue's technical notes point to the note section instead of copying it.
      install with the installer image (copy your recordings off the card first)"; v0.2.0's notes as
      the example), edit the highlights under it for owners (drafted from the DLZ features, DLZ bugs and
      mod bugs: keep what they notice on the mixer, merge and reword in their words), and publish.
+     After verifying publication, move the shipped issues to "Released" and close the milestone.
      Publishing posts one message in the project's Discord (`.github/workflows/announce.yml`):
      @everyone, the name, the highlights (the `- ` lines before the first `###` heading, as they are
      but without a trailing issue number), how to get it (an update from the version in
@@ -578,45 +562,30 @@ issue's technical notes point to the note section instead of copying it.
      same files unsigned (job `build-test`: no key, no approval; `release.sh compare` works on it
      too); delete the draft and the tag afterwards
      (`gh release delete vX.Y.Z-testN --cleanup-tag`).
-- **Version bump**: right after a release, `VERSION` goes to the next version in `develop` as its own
-  PR (`docs/vX.Y.Z-bump`), before any other change of the new cycle, so every branch builds the same
-  version and the dev card takes any of them. Feature and fix branches never bump
+- **Version bump**: after publishing, open a dedicated PR (`docs/vX.Y.Z-bump`) from
+  `origin/main` into `main` to set `VERSION` for the next cycle. Merge it before starting
+  that cycle's feature and fix branches so their dev builds share a version
   ([notes/updates.md](../notes/updates.md), "Versions and channels").
-- **Patches**: a correction to the released version that should not wait for the next release
-  (`develop` already holds the next version's work from the bump on). In order:
-  1. A branch `patch/...` from `main`, a PR into `main` with the review a PR into `develop` gets
-     ("Review", "On the mixer before the merge"), merged with a merge commit (the only method the
-     `main` ruleset allows in a PR).
-  2. Right after, `main` back into `develop` as a real merge, not through a PR (the `develop`
-     ruleset only squashes, and a squash would make a copy: `main` keeps commits `develop` lacks
-     and the next release can't fast-forward). On a branch `sync/...` from `origin/develop`:
-     `git merge --no-ff origin/main` (a conflict is resolved there), pushed; then the maintainer
-     moves `develop` to it: `git fetch origin && git push origin <commit>:develop` (a fast-forward,
-     as at a release; the `develop` ruleset needs the maintainer's bypass on "Always"). Then
-     `git merge-base --is-ancestor origin/main origin/develop` succeeds.
-
-  A docs-only patch (the README, the install guide) ends there: no version, tag or release files.
-  A patch that changes what runs on the mixer is a new version `vX.Y.Z+1`: its branch sets
-  `VERSION` and adds a `## vX.Y.Z+1` section to `CHANGELOG.md`; the merge into `develop` keeps
-  `develop`'s `VERSION` and puts that section below `develop`'s own. The tag goes on `main`'s patch
-  commit (the tag's workflow already checks "on `main`" and `VERSION`). Its release build is made
-  from `main`'s tip after the patch PR's merge: `release.sh` takes a `VERSION` whose last number is
-  not 0 for a patch, so `build` and `check` compare the build with `origin/main` instead of
-  `origin/develop`, and `ready` only confirms that `main` is the build (nothing to fast-forward;
-  next is the tag) (v0.6.1, #302).
-- **`CHANGELOG.md`**: the bump PR opens a `## vX.Y.Z` section (with the milestone's issues already
-  in `develop`, if any); every PR that finishes a milestone issue adds its title as a bullet there,
-  and the release PR checks the section against the milestone. Bullets ordered `DLZ FEATURE`,
+- **Patches**: use a `patch/...` branch from the current `origin/main` and the same PR review
+  and device gates as any fix. A docs-only patch ends at merge. For a firmware correction,
+  check what else has landed since the published tag. A tag includes the entire tested commit.
+  If the next cycle's changes are already on `main`, agree the scope and version with the owner
+  before preparing the release. Never relabel unrelated changes as a patch. For a patch-only
+  release, set the next patch version in `VERSION` and add its section to `CHANGELOG.md`
+  in the patch PR. Use that PR for step 1 and follow the same release checks from step 2.
+- **`CHANGELOG.md`**: the bump PR opens a `## vX.Y.Z` section for the next version, newest first.
+  Each PR that finishes a user-facing milestone issue adds its title as a bullet there.
+  Check the section against the milestone before tagging. Bullets ordered `DLZ FEATURE`,
   `DLZ BUG`, `MOD FEATURE`, `MOD BUG` (no `ANALYSIS`, `DEV` or `release`; one line each, nothing else in the section: the release notes are made from it, and `release-notes.sh` stops on anything else): what changes on the mixer first,
-  then the mod itself. The release PR (`#N: <title>` lines) and the release notes use the same
-  order, as sections ("DLZ features", "DLZ bugs fixed", "Mod features", "Mod bugs fixed"; empty
+  then the mod itself. The release notes and any preparation PR (`#N: <title>` lines) follow
+  the same order, as sections ("DLZ features", "DLZ bugs fixed", "Mod features", "Mod bugs fixed"; empty
   ones left out). The section also goes onto the mixer: the package carries `CHANGELOG.md`, and the
   popup after an update shows the version's bullets under What's New (#224; `notes/updates.md`), so
   a changed `CHANGELOG.md` makes a package build `+dirty` like a change under `install/` (its
   parser in `patch.py` puts a bullet without a prefix last instead of stopping, as a popup should).
   The README's "What the mod does" follows: it describes the current mod, so the PR
   that brings a new feature or stock fix puts it into its section there: one bullet per feature,
-  what the owner gets first, then where it is in italics (the Settings → DLZ Creator Modded tab);
+  what the owner gets first, then where it is in italics (the Settings â†’ DLZ Creator Modded tab);
   a stock fix as what no longer happens; no versions or internals (a new area gets a new section).
 - **Community**: questions, bug reports and support go through issues, with templates for a bug,
   a feature and help with an install (GitHub Discussions are off); anyone can file, the maintainer sets labels, milestones and board columns. Triage of a report:

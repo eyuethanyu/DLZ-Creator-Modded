@@ -34,11 +34,11 @@ jobs:
             || { echo "::error::$TAG is no version tag (vX.Y.Z, or vX.Y.Z-testN for a try)"; exit 1; }
           git fetch --force origin "refs/tags/$TAG:refs/tags/$TAG"
           [ "$(git cat-file -t "refs/tags/$TAG")" = tag ] \
-            || { echo "::error::$TAG is a lightweight tag: make an annotated one (git tag -a $TAG -m $TAG)"; exit 1; }
+            || { echo "::error::$TAG is a lightweight tag: make an annotated one (git tag -a $TAG -m $TAG TESTED_SHA)"; exit 1; }
           case $TAG in
             *-test*) ;;
             *) git merge-base --is-ancestor "$GITHUB_SHA" origin/main \
-                 || { echo "::error::$TAG is not on main: tag the commit main points to after the release PR"; exit 1; } ;;
+                 || { echo "::error::$TAG is not on main: tag the tested commit at the tip of main"; exit 1; } ;;
           esac
 
       - name: Notes

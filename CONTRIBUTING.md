@@ -33,9 +33,9 @@ Start with [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md), "Getting started": it get
 clone to a dump, the tests and the UI on your PC. Then:
 
 1. Pick or open an issue first, so the work is agreed before it is done.
-2. Fork, branch from `develop`, and open the pull request into `develop` with `Refs #N` (not
-   `Fixes #N`: the maintainer closes the issue after the merge). GitHub suggests `main`, the
-   release branch: switch the base to `develop`.
+2. Start a short-lived branch from the latest `main` of this repository. Open a pull request
+   back into `main` with `Refs #N` for each issue. The maintainer closes completed issues after
+   merge and tracks publication separately. This applies to features, fixes and documentation.
 3. Follow the rules in DEVELOPMENT.md, "Rules for notes and code": no Mackie code (describe it and
    point to it), nothing from a dump, confidence tags on observations, notes describe the current
    state.
