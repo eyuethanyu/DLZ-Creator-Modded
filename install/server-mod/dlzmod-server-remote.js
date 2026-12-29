@@ -313,7 +313,7 @@ function DLZMOD_remoteAdmit(socket, send) {
 // presets, node_modules, package files, the demo pages
 function DLZMOD_remoteFileOk(p) {
   return !/(^|\/)\.\.?(\/|$)/.test(p) && !p.includes("\0") &&
-    /^\/(|index\.html|app\.js|style\.css|favicon\.ico|(libs|fonts|img1x)\/.+|dlzmod-rec(\/.+)?|dlzmod-update-upload|dlzmod-logs\.tar|dlzmod-settings\.tar|dlzmod-settings-upload)$/.test(p);
+    /^\/(|index\.html|app\.js|style\.css|favicon\.ico|(libs|fonts|img1x)\/.+|dlzmod-rec(\/.+)?|dlzmod-update-upload|dlzmod-logs\.tar|dlzmod-settings\.tar|dlzmod-settings-upload|dlzmod-eq-upload)$/.test(p);
 }
 
 // what the PIN and switch-off pages load before any pairing: Mackie's logo and the two font weights
