@@ -86,11 +86,7 @@ function DLZMOD_ctlLedOf(ch, what, get, idle) {
 // the same message, two knobs that swapped, wins over its old value).
 function DLZMOD_ctlRemap(msg, conn, get = globalThis.getDataKey, lite = globalThis.isDLZLite) {
   try {
-    if (!msg || typeof msg !== "object") return;
-    if (!DLZMOD_ctlLocalSio(conn)) {
-      if (Number.isFinite(msg.eqBand) && DLZMOD_eqScreenEcho(msg.eqBand, conn, get)) delete msg.eqBand;
-      return;
-    }
+    if (!msg || typeof msg !== "object" || !DLZMOD_ctlLocalSio(conn)) return;
     if (Number.isFinite(msg.eqBand)) DLZMOD_eqTurn(msg, get);
     const { moved, back, olds } = DLZMOD_ctlRemapTake(msg, get, !!lite);
     for (const key of olds) if (!(key in back) && get(key) !== undefined) back[key] = get(key);
@@ -105,10 +101,6 @@ function DLZMOD_ctlRemap(msg, conn, get = globalThis.getDataKey, lite = globalTh
 // from its last raw report or from a centre already sent. The step size distinguishes the two.
 // At a stop the step is truncated, but only one direction can reach that stop.
 function DLZMOD_eqDirection(value, dial) {
-  if (dial.clamp && dial.clamp.some((at) => Math.abs(at - value) < 0.0001)) {
-    dial.clamp = dial.clamp.filter((at) => Math.abs(at - value) >= 0.0001);
-    return 0;
-  }
   if (value <= 0.1334) return -1;
   if (value >= 0.8666) return 1;
   for (const [index, from] of [dial.raw, ...dial.sent].entries()) {
@@ -142,19 +134,8 @@ function DLZMOD_eqLimitChange(count, get, set) {
   set("eqBand", target);
   const applied = get("eqBand");
   if (!Number.isFinite(applied) || Math.abs(applied - target) > 0.0001) throw new Error("EQ selection not applied");
-  DLZMOD_eqDial = { at: target, raw: prior.raw, clamp: [target, old],
-    sent: [target, old, ...prior.sent].slice(0, 10), screen: target, until: Date.now() + 500 };
-}
-
-// The local TCP screen can still have a notification queued as the fifth knob turns.
-// Consume one duplicate clamp, never a fresh touch on a different band or a remote tap.
-function DLZMOD_eqScreenEcho(value, hub, get) {
-  const d = DLZMOD_eqDial;
-  if (!d || !hub || !hub.send) return false;
-  if (hub.send.dlzmodLocal !== true || Math.abs(d.screen - value) >= 0.0001) return false;
-  if (!Number.isFinite(d.screen) || Date.now() > d.until) return false;
-  delete d.screen;
-  return Math.abs(get("eqBand") - d.at) < 0.0001;
+  DLZMOD_eqDial = { at: target, raw: prior.raw,
+    sent: [target, old, ...prior.sent].slice(0, 10) };
 }
 
 function DLZMOD_eqCount(value) {

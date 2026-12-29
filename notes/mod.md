@@ -282,6 +282,9 @@ An overlapping Apply contributes the latest request per jack and superseded time
 The hub defers saving through the last fade. A setter failure restores the prior values while
 quiet. If the hub cannot confirm that rollback it holds attenuation and defers saving until
 a shared transition succeeds. A failed load should be retried with the output levels down.
+The rollback retains the earliest verified count, strip filters and headphone curves across
+consecutive failures. A failed gain increase first brings every affected jack back to −90 dB
+before reverting the settings. Saving resumes after the last output reaches normal gain.
 
 [static] Settings recall retains each validated EQ field from the file, even if it originally
 matches the live mix. At the quiet step the hub checks those values again and verifies every
@@ -292,11 +295,13 @@ retry verifies the levels on every affected jack.
 
 [static] The hub clamps the selection before publishing the count. Each screen rebinds
 its controls without writing the new limit back. The mixer screen uses TCP on port 89 and the
-encoder uses local socket.io. Host tests replay a stale TCP centre after the first raw step.
+encoder uses local socket.io. A tap on any visible band, including the upper limit, takes effect
+immediately. The XS uses the same on-screen picker and has no fifth selector knob.
 
-[static] On the full-size the hub keeps both the old encoder location and the new upper
-stop during a count reduction. It recognizes a backward click from either centre and ignores
-late echoes of the clamp. The XS uses the same band picker and has no fifth selector knob.
+[static] The hub tests the raw step size before discarding a repeated centre from the fifth
+encoder. A real reversal can end exactly at the previous position. Such a packet is indistinguishable
+from feedback carrying the same number, so the turn takes priority. Host tests replay both input
+paths and feedback from the clamped selector. The precise hardware timing still needs a full-size check.
 
 ## Ten-band channel and master EQ
 

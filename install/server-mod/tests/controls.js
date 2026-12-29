@@ -430,9 +430,9 @@ test("shared EQ count: every permitted stop bounds the full-size dial and surviv
   }
 });
 
-test("full-size EQ dial: the encoder can still be at B10 when the screen clamps to B3 through B9", () => {
+test("full-size EQ dial: the encoder can still be at B10 when the hub clamps to B3 through B9", () => {
   for (let n = 3; n <= 9; n++) {
-    for (const first of ["before", "after", "before-screen"]) {
+    for (const first of ["before", "after"]) {
       ctx.DLZMOD_eqDial = null;
       const count = "dlzmod.eqBands";
       const centre = (i) => 0.1625 + 0.075 * (i - 1);
@@ -446,11 +446,6 @@ test("full-size EQ dial: the encoder can still be at B10 when the screen clamps 
       ctx.DLZMOD_eqTurn(msg, get);
       assert.strictEqual(msg.eqBand, centre(n - 1));
       state.eqBand = msg.eqBand;
-      for (const delayed of [stop, centre(10)]) {
-        const echo = { eqBand: delayed };
-        ctx.DLZMOD_eqTurn(echo, get);
-        assert.deepStrictEqual(echo, {});
-      }
       const back = { eqBand: first !== "after" ? 0.4709 : Math.max(0.1333, centre(n - 1) - 0.1833) };
       ctx.DLZMOD_eqTurn(back, get);
       assert.strictEqual(back.eqBand, centre(n - 2));
@@ -459,7 +454,7 @@ test("full-size EQ dial: the encoder can still be at B10 when the screen clamps 
   ctx.DLZMOD_eqDial = null;
 });
 
-test("shared EQ hub: TCP screen and local socket.io feedback cannot overwrite the first reverse step", () => {
+test("shared EQ hub: a local TCP touch and a real reverse step can both return to the limit immediately", () => {
   const eq = "eqBand", count = "dlzmod.eqBands";
   const centre = (n) => 0.1625 + 0.075 * (n - 1);
   const sio = { send: { dlzmodLocal: true, dlzmodSio: true } };
@@ -475,6 +470,9 @@ test("shared EQ hub: TCP screen and local socket.io feedback cannot overwrite th
     return msg;
   }
   for (const lite of [false, true]) for (let n = 3; n <= 9; n++) {
+    for (const gesture of ["touch", "reverse", "continue"]) replay(lite, n, gesture);
+  }
+  function replay(lite, n, gesture) {
     ctx.DLZMOD_eqDial = null;
     Object.assign(state, { [count]: 10, [eq]: centre(10) });
     writes.length = 0;
@@ -482,15 +480,20 @@ test("shared EQ hub: TCP screen and local socket.io feedback cannot overwrite th
     assert.deepStrictEqual(writes, [[eq, centre(n)], [count, n]]);
     deliver(sio, { [eq]: 0.6542 }, lite);
     assert.strictEqual(state[eq], centre(n - 1));
-    const echo = deliver(tcp, { [eq]: centre(n), "i.0.mute": 1 }, lite);
-    assert.deepStrictEqual(echo, { "i.0.mute": 1 });
-    assert.strictEqual(state[eq], centre(n - 1));
-    assert.deepStrictEqual(deliver(sio, { [eq]: centre(n) }, lite), {});
-    assert.deepStrictEqual(deliver(sio, { [eq]: centre(10) }, lite), {});
-    deliver(sio, { [eq]: 0.4709 }, lite);
-    assert.strictEqual(state[eq], centre(n - 2));
-    deliver(tcp, { [eq]: centre(n) }, lite);
-    assert.strictEqual(state[eq], centre(n), "a fresh touch is accepted");
+    if (gesture === "touch") {
+      const tap = { [eq]: centre(n), "i.0.mute": 1 };
+      assert.deepStrictEqual(deliver(tcp, { ...tap }, lite), tap);
+      assert.strictEqual(state[eq], centre(n), "a real touch can select the top band immediately");
+    } else if (gesture === "reverse") {
+      deliver(sio, { [eq]: 0.8375 }, lite);
+      assert.strictEqual(state[eq], centre(n), "a raw reversal can end exactly at the old band");
+      deliver(sio, { [eq]: 0.6542 }, lite);
+      assert.strictEqual(state[eq], centre(n - 1));
+    } else {
+      assert.deepStrictEqual(deliver(sio, { [eq]: centre(n) }, lite), {}, "delayed clamp feedback");
+      deliver(sio, { [eq]: 0.4709 }, lite);
+      assert.strictEqual(state[eq], centre(n - 2));
+    }
     deliver(browser, { [eq]: centre(1) }, lite);
     assert.strictEqual(state[eq], centre(1));
     deliver(tcp, { [eq]: centre(10) }, lite);

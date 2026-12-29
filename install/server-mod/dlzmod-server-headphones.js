@@ -245,12 +245,11 @@ function DLZMOD_hpSwitch(job, get, set) {
   };
   const touched = ["dlzmod.eqBands", ...Object.keys(job.edits)];
   // Values touched by an incomplete rollback are not a safe baseline for a later import.
-  job.original = Object.assign(Object.fromEntries(touched.map((k) => [k, get(k)])), DLZMOD_hpUnsettled);
+  job.original = Object.assign(Object.fromEntries(touched.map((k) => [k, get(k)])), job.original, DLZMOD_hpUnsettled);
   if (job.count < before) change();
   DLZMOD_hpBind(job.edits, get, set);
   if (job.count > before) change();
   job.edits = {};
-  job.original = null;
 }
 
 // A setter can fail before or after publishing. Restore the complete previous binding while
@@ -273,6 +272,21 @@ function DLZMOD_hpUndo(job, get, set) {
     }
   }
   return true;
+}
+
+// A fade-up failure can leave other jacks partway back. Re-establish the barrier
+// before restoring any filter and retain the baseline until the last gain is verified.
+function DLZMOD_hpRecover(job, get, set) {
+  if (job.original) {
+    try {
+      for (const base of job.jacks) if (get(base + "fade") !== -90) set(base + "fade", -90);
+      if (job.jacks.some((base) => get(base + "fade") !== -90)) return false;
+    } catch (err) {
+      console.error("dlzmod: EQ recovery attenuation:", err.message);
+      return false;
+    }
+  }
+  return DLZMOD_hpUndo(job, get, set);
 }
 
 function DLZMOD_hpComplete(job, success) {
@@ -304,12 +318,11 @@ function DLZMOD_hpTogetherRamp(job, get, set, later) {
       DLZMOD_hpComplete(job, !recovering);
     } catch (e) {
       console.error("dlzmod: shared EQ change:", e.message);
-      if (recovering || !DLZMOD_hpUndo(job, get, set) || DLZMOD_hpUnsettled) {
+      if (!DLZMOD_hpRecover(job, get, set) || recovering || DLZMOD_hpUnsettled) {
         job.unresolved = true;
         return DLZMOD_hpComplete(job, false);
       }
       recovering = true;
-      job.original = null;
       job.edits = {};
       job.count = get("dlzmod.eqBands");
       steps.splice(0, steps.length, ...down.slice().reverse(), 0);

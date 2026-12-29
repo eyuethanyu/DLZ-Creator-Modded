@@ -388,8 +388,10 @@ test("EQ recall: a failed fade-in blocks saving and permits both same-count and 
     const state = { [key]: 3, [profile]: JSON.stringify(curve), [fade]: 0 };
     const timers = [], later = (fn) => timers.push(fn);
     const get = (k) => state[k], set = (k, v) => { state[k] = v; };
+    let switched = false;
     const recovering = ctx.DLZMOD_hpRestore({ state: () => state }, { [key]: 10 }, (k, v) => {
-      if (k === fade && v === -60 && state[key] === 10) throw new Error("stuck level");
+      if (k === key && v === 10) switched = true;
+      if (k === fade && v === -60 && switched) throw new Error("stuck level");
       set(k, v);
     }, later);
     while (timers.length) timers.shift()();
@@ -416,8 +418,10 @@ test("EQ recovery: a second failed recall retains new safe strip and jack baseli
     const later = (fn) => timers.push(fn), io = { state: () => state };
     const set = (k, v) => { state[k] = v; writes.push({ ...state }); };
     const drain = () => { while (timers.length) timers.shift()(); };
+    let switched = false;
     const apply = ctx.DLZMOD_hpRestore(io, { [key]: 10 }, (k, v) => {
-      if (k === fade && state[key] === 10 && v === -60) throw new Error("fade failure");
+      if (k === key && v === 10) switched = true;
+      if (k === fade && switched && v === -60) throw new Error("fade failure");
       set(k, v);
     }, later);
     drain();
@@ -448,6 +452,51 @@ test("EQ recovery: a second failed recall retains new safe strip and jack baseli
       if (step[key] !== 10) continue;
       assert.strictEqual(step[gain], 0);
       assert.strictEqual(step[live], profile(0));
+    }
+  }
+});
+
+test("EQ recall: two failed fade-ups and a failed second import never arm a rejected boost on retry", async () => {
+  const key = "dlzmod.eqBands", gain = "m.eq.b10.gain", prefix = "dlzmod.hp.0.";
+  const curve = (db) => JSON.stringify([1, -5, ...Array(9).fill([1000, 0, 1]).flat(), 15000, db, 1]);
+  for (const first of [3, 10]) for (const stuck of [-60, -18]) {
+    const state = { [key]: first, [gain]: 0, "m.eq.b10.freq": 15000, "m.eq.b10.q": 1 };
+    const bases = [prefix, "dlzmod.hp.1."];
+    for (const base of bases) {
+      state[base + "live"] = curve(0);
+      state[base + "fade"] = 0;
+    }
+    const timers = [], saves = [], events = [];
+    const io = { state: () => state, seed() {}, pad() {}, save: () => saves.push({ ...state }) };
+    const set = (k, v) => { state[k] = v; events.push({ k, ...state }); };
+    const later = (fn) => timers.push(fn);
+    const flush = () => { while (timers.length) timers.shift()(); };
+    const fail = async (file) => {
+      const merged = ctx.DLZMOD_settingsMerge(state, file);
+      const load = ctx.DLZMOD_settingsApplySaved(io, merged.state, (k, v) => {
+        if (k === bases[1] + "fade" && v === stuck && state[k] < v) throw new Error("return stuck");
+        set(k, v);
+      }, later, merged.headphones);
+      flush();
+      await assert.rejects(load, /headphone EQ change failed/);
+      assert.ok(bases.every((base) => state[base + "fade"] === -90));
+      assert.ok(ctx.DLZMOD_saveDeferred());
+      assert.strictEqual(saves.length, 0);
+    };
+    if (first === 3) await fail({ [key]: 10 });
+    await fail({ [key]: 3, [gain]: 15, "m.eq.b10.freq": 15000, "m.eq.b10.q": 1, [prefix + "live"]: curve(6) });
+    assert.ok(ctx.DLZMOD_hpCountEdit(10, (k) => state[k], set, later));
+    flush();
+    assert.strictEqual(state[key], 10);
+    assert.strictEqual(state[gain], 0);
+    assert.strictEqual(state[prefix + "live"], curve(0));
+    assert.ok(bases.every((base) => state[base + "fade"] === 0));
+    assert.strictEqual(ctx.DLZMOD_saveDeferred(), false);
+    for (const step of events) {
+      if (step[key] === 10) assert.strictEqual(step[gain], 0);
+      if (step[key] === 10) assert.strictEqual(step[prefix + "live"], curve(0));
+      const rollback = step.k === gain || step.k === prefix + "live" || step.k === key;
+      if (rollback) assert.ok(bases.every((base) => step[base + "fade"] === -90));
     }
   }
 });
