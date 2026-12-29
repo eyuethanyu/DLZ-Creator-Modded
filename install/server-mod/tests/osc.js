@@ -114,6 +114,10 @@ test("oscillator: jack changes preserve the other feeds and a wave switch crosse
     assert.deepEqual(ask({ op: "status" }).sources, ["sine", "pink", "white"]);
     ask(tone);
     advance(32);
+    const sweep = frames.length;
+    ask({ ...tone, op: "change", frequency: 16000 });
+    advance(32);
+    assert.deepEqual(frames.slice(sweep).map((v) => v.frequency), [2000, 4000, 8000, 16000]);
     const before = frames.length;
     ask({ ...tone, op: "change", outputs: 3 });
     advance(32);
@@ -164,7 +168,7 @@ test("oscillator: live VU and screen pings needed independently, reconnect requi
 });
 
 test("oscillator: disconnect, recall, sleep, GUI reset and audio engine replacement cancel pending frames", () => {
-  for (const action of ["close", "disconnect", "SNAP_LOAD", "DLZMOD_SETTINGS_LOAD", "INIT", "RESTART_GUI",
+  for (const action of ["close", "disconnect", "SNAP_LOAD", "SNAP_DEFAULT_LOAD", "DLZMOD_SETTINGS_LOAD", "INIT", "RESTART_GUI",
     "RESET", "sleep", "replace"]) {
     bench(({ conn, screen, socket, frames, ask, observe, advance, jobs }) => {
       observe();

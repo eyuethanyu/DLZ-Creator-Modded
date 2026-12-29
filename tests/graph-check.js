@@ -136,7 +136,7 @@ if (oscSignals.length) {
       "oscillator: capability for " + signal);
     const wrong = [];
     for (let outputs = 0; outputs < (1 << pairs.length); outputs++) {
-      const cmd = JSON.stringify({ signal, gain: -40, frequency: 1000, outputs });
+      const cmd = JSON.stringify({ signal, gain: -40, frequency: 1000, outputs, expires: Date.now() + 1200 });
       const bind = (v) => vm.runInContext(v.replaceAll("@dlzmod.osc", JSON.stringify(cmd))
         .replace(/@(m|a\.[0-3])\.(mix|mute)/g, "0"), ctx);
       taps.forEach(({ p }, i) => {

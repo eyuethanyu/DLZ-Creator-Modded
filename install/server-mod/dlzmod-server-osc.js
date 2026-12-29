@@ -45,7 +45,7 @@ function DLZMOD_oscObserve(msg, conn) {
 
 function DLZMOD_oscReset(cmd, conn) {
   if (cmd === "INIT") return conn && conn.send === DLZMOD_oscHub.engine;
-  return /^(SNAP_LOAD|RESET|FACTORY_RESET|RESTART_GUI|DLZMOD_SETTINGS_LOAD)$/.test(cmd);
+  return /^(SNAP_LOAD|SNAP_DEFAULT_LOAD|RESET|FACTORY_RESET|RESTART_GUI|DLZMOD_SETTINGS_LOAD)$/.test(cmd);
 }
 
 function DLZMOD_oscMask(vu) {
@@ -79,7 +79,8 @@ function DLZMOD_oscMeter(send, vu) {
 function DLZMOD_oscWrite(s, value) {
   try {
     if (!s.engine) return false;
-    s.engine({ "dlzmod.osc": value ? JSON.stringify(value) : "" });
+    const frame = value && { ...value, expires: Date.now() + 1200 };
+    s.engine({ "dlzmod.osc": frame ? JSON.stringify(frame) : "" });
     s.live = value;
     return true;
   } catch (e) {
@@ -148,11 +149,19 @@ function DLZMOD_oscRamp(s, goal) {
     });
     const outputs = levels.reduce((mask, db, i) => db > -80 ? mask | (1 << i) : mask, goal.outputs);
     const frame = { ...(down ? from : goal), outputs, levels, gain: Math.max(...levels) };
+    if (!swap && fraction < 1 && goal.signal === "sine" && from.frequency !== goal.frequency) {
+      frame.frequency = from.frequency * (goal.frequency / from.frequency) ** fraction;
+    }
     if (!DLZMOD_oscWrite(s, frame)) return DLZMOD_oscHalt(s);
     if (fraction < 1 || down) s.ramp = setTimeout(advance, 8);
     else if (!s.owner) DLZMOD_oscHalt(s);
   }
   advance();
+}
+
+function DLZMOD_oscPing(s, send) {
+  if (s.owner !== send || !s.live || !DLZMOD_oscWrite(s, s.live)) return DLZMOD_oscHalt(s);
+  DLZMOD_oscRenew(s);
 }
 
 function DLZMOD_oscApply(s, a, send) {
@@ -164,7 +173,7 @@ function DLZMOD_oscApply(s, a, send) {
     return;
   }
   if (a.op === "status") return DLZMOD_oscHalt(s);
-  if (a.op === "ping" && s.owner === send) return DLZMOD_oscRenew(s);
+  if (a.op === "ping") return DLZMOD_oscPing(s, send);
   const begin = a.op === "start" && !s.owner;
   const change = a.op === "change" && s.owner === send;
   const goal = DLZMOD_oscTarget(a, s.sources, globalThis.isDLZLite);

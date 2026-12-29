@@ -7,7 +7,7 @@ const vm = require("node:vm");
 const { test } = require("node:test");
 
 const script = fs.readFileSync(path.join(__dirname, "../install/graph-mod/dlzmod-graph.js"), "utf8");
-const raw = (options = {}) => JSON.stringify({ signal: "sine", gain: -40, frequency: 1000, outputs: 1, ...options });
+const raw = (options = {}) => JSON.stringify({ signal: "sine", gain: -40, frequency: 1000, outputs: 1, expires: Date.now() + 1200, ...options });
 
 // Exercise both models' real addressing rules. The synthetic sources are deliberately
 // strict examples of a possible descriptor shape, never evidence of a device match.
@@ -172,6 +172,21 @@ test("fail silent: unknown physical wiring, a send after Main, ambiguous or unpr
     assert.ok(!JSON.stringify(r.graph).includes("@dlzmod.osc"));
     assert.equal(r.ctx.DLZMOD_oscState(raw()), null);
   }
+});
+
+test("a stalled hub cannot renew a cached command on the next graph evaluation", () => {
+  const r = board(4);
+  r.attach();
+  let now = 10000;
+  r.ctx.Date = { now: () => now };
+  const packet = raw({ expires: now + 1200 });
+  assert.equal(r.ctx.DLZMOD_oscPlay(packet, true), true);
+  now += 1200;
+  assert.equal(r.ctx.DLZMOD_oscPlay(packet, true), false);
+  now -= 1200;
+  assert.equal(r.ctx.DLZMOD_oscPlay(packet, true), false);
+  assert.equal(r.ctx.DLZMOD_oscPlay(raw({ expires: now + 2000 }), true), false);
+  assert.equal(r.ctx.DLZMOD_oscPlay(raw({ expires: null }), true), false);
 });
 
 test("offer only recognized sources; no name or control shared with a stock plugin", () => {

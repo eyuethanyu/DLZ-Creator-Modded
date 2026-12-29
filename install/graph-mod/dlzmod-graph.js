@@ -825,6 +825,11 @@ function DLZMOD_oscState(raw) {
       // A torn packet must silence the previous selection.
     }
   }
+  // The host check deliberately reevaluates the same binding with a dead hub.
+  // Physical use also needs proof that the native engine schedules that reevaluation.
+  if (!map.live || !Number.isSafeInteger(map.live.expires) || typeof Date === 'undefined') return null
+  const left = map.live.expires - Date.now()
+  if (!(left > 0 && left <= 1200)) map.live = null
   return map.live
 }
 
