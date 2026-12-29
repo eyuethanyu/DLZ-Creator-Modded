@@ -75,6 +75,56 @@ const logs = () => {
   return Object.assign(out, { stop: () => Object.assign(ctx.console, { log, error: err }) });
 };
 
+test("settings file: legacy EQ recalls are flat on omitted bands, round trips preserve all ten", () => {
+  const base = Object.fromEntries(Array.from({ length: 10 }, (_, i) => ["i.1.eq.b" + (i + 1) + ".gain", i - 5]));
+  for (let n = 1; n <= 10; n++) {
+    base["i.1.eq.b" + n + ".freq"] = n * 200;
+    base["i.1.eq.b" + n + ".q"] = n;
+  }
+  base["i.0.eq.b10.gain"] = -6;
+  base["i.0.eq.b10.freq"] = 1200;
+  base["i.0.eq.b10.q"] = 1;
+  const file = { "i.1.eq.b1.gain": 2, "i.1.eq.b4.gain": 4, "i.1.eq.b4.q": 4,
+    "i.1.eq.b4.freq": 800, "i.1.eq.b10.gain": "bad" };
+  const merged = ctx.DLZMOD_settingsMerge(base, file);
+  assert.strictEqual(merged.state["i.0.eq.b10.gain"], -6);
+  assert.strictEqual(merged.state["i.1.eq.b4.gain"], 4);
+  for (let n = 5; n <= 10; n++) assert.strictEqual(merged.state["i.1.eq.b" + n + ".gain"], 0);
+  const saved = JSON.parse(JSON.stringify(base));
+  assert.deepStrictEqual(plain(ctx.DLZMOD_settingsMerge(merged.state, saved).state), base);
+});
+
+test("settings file: rejected EQ controls clear the live boost before importing any other part", async () => {
+  const key = "i.1.eq.b10.";
+  const base = { [key + "gain"]: 8, [key + "freq"]: 1000, [key + "q"]: 1 };
+  const apply = async (gain, freq, q) => {
+    const file = { [key + "gain"]: gain };
+    if (freq !== undefined) file[key + "freq"] = freq;
+    if (q !== undefined) file[key + "q"] = q;
+    const merged = ctx.DLZMOD_settingsMerge(base, file);
+    const r = rig({ state: { ...base } });
+    await ctx.DLZMOD_settingsApply(r.live, merged.state, r.set);
+    return r;
+  };
+  for (const [gain, freq, q] of [[1e10, 200, 1], [6, -20, 0], [5, 200], [4, undefined, 1],
+    [-15.01, 200, 1], [15.01, 200, 1], [5, 19.99, 1], [5, 20000.01, 1], [5, 200, 0.099], [5, 200, 15.01]]) {
+    const r = await apply(gain, freq, q);
+    assert.deepStrictEqual(r.sets, [[key + "gain", 0]]);
+    assert.strictEqual(r.data[key + "gain"], 0);
+  }
+  for (const [gain, freq, q] of [[-15, 20, 0.1], [15, 20000, 15]]) {
+    const r = await apply(gain, freq, q);
+    assert.deepStrictEqual(r.data, { [key + "gain"]: gain, [key + "freq"]: freq, [key + "q"]: q });
+  }
+});
+
+test("settings file: restore the global spectrum preference without the screen's active tap", () => {
+  for (const mode of [false, true, 0, 1, 2]) {
+    const r = ctx.DLZMOD_settingsMerge({ "dlzmod.spectrum": 0, "dlzmod.rta": 0 },
+      { "dlzmod.spectrum": mode, "dlzmod.rta": 24 });
+    assert.deepStrictEqual(plain(r.state), { "dlzmod.spectrum": mode, "dlzmod.rta": 0 });
+  }
+});
 test("settings file: only keys this mixer has, of the same type and not excluded, come in; the lock stays", () => {
   const base = { lock: "1234", version: "9", "dlzmod.sleep": 0, "dlzmod.rta": 1, "dlzmod.updateSeen": "v1", a: 1, b: "x", c: true,
     d: null, e: [1], f: { g: 1 } };

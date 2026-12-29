@@ -6,11 +6,11 @@
 
 // The sound behind the EQ curve. The channel whose EQ page the mixer's screen shows (hub key
 // dlzmod.rta, the codes in DLZMOD_rtaTap's callers; 0 = no EQ page open) is mixed into one mono
-// buffer of the mod's own, right after its EQ (where Mackie's "dynin" meter sits); at the end of
+// buffer of the mod's own, before or after its complete EQ; at the end of
 // the graph one band-pass (DLZMOD_rtaAnalyser) and one meter per half octave report it as the VU group
 // "dlzmod.rta". The taps only read the channel's buffer and write the mod's own, each in a nested
 // list (flattenGraph keeps the current buffer of the list around it), so Mackie's audio path stays
-// as it is. With no EQ page open the taps and the band-passes are bypassed.
+// as it is. With Spectrum off or no EQ page open the taps and the band-passes are bypassed.
 
 // the bands' centres in Hz; app-mod/dlzmod.js has the same list (DLZMOD_rtaFreqs)
 function DLZMOD_rtaFreqs() {
@@ -39,16 +39,50 @@ function DLZMOD_rtaMeters() {
   return stringRange(DLZMOD_rtaFreqs().length, 'dlzmodRta#')
 }
 
-// the tap after a channel's EQ: code = the channel's dlzmod.rta value, bufs = its buffer(s) there;
-// a stereo channel goes in at -6 dB per side. A list of its own, put into Mackie's list as one entry.
+// The post tap sits after the dynamics input meter. Pair each side with its pre tap at graph
+// construction time, before compileGraph. Only the hub code changes at run time.
 function DLZMOD_rtaTap(code, bufs) {
-  return bufs.map(b => ({
-    type: 'GainWithLinMixTo',
-    src: b,
-    gain: bufs.length > 1 ? -6 : 0,
-    bypass: `@dlzmod.rta != ${code}`,
-    dest: DLZMOD_rtaBuf(),
-  }))
+  if (!globalThis.DLZMOD_rtaPairs) globalThis.DLZMOD_rtaPairs = new Map()
+  return bufs.map(src => {
+    const post = {
+      type: 'GainWithLinMixTo',
+      src,
+      gain: bufs.length > 1 ? -6 : 0,
+      bypass: `@dlzmod.rta != ${code}`,
+      dest: DLZMOD_rtaBuf(),
+    }
+    globalThis.DLZMOD_rtaPairs.set(post, {...post, bypass: `@dlzmod.rta != ${code + 16}`})
+    return post
+  })
+}
+
+// Follow flattenGraph's buffer scope. Only a buffer read by a post tap gets a pre tap, so the
+// master's extra mix-minus EQs never feed the analyser. The first EQ block includes the HPF
+// wherever it occurs in the chain. A nested list leaves the surrounding current buffer alone.
+function DLZMOD_rtaPre(graph) {
+  const pairs = globalThis.DLZMOD_rtaPairs
+  const sources = new Set([...pairs.keys()].map(tap => tap.src))
+  const first = new Map()
+  function visit(list, current) {
+    list.forEach((item, i) => {
+      if (Array.isArray(item)) return visit(item, current)
+      if (!item.type || sources.has(item)) {
+        current = item
+        return
+      }
+      if (item.type === 'EqBand' && String(item.freq).includes('.eq.')) {
+        const buf = item.buf || current
+        if (sources.has(buf) && !first.has(buf)) first.set(buf, {list, i})
+      }
+      const pre = pairs.get(item)
+      if (!pre) return
+      const at = first.get(item.src)
+      if (at) at.list[at.i] = [pre, at.list[at.i]]
+      first.delete(item.src)
+    })
+  }
+  visit(graph, null)
+  pairs.clear()
 }
 
 // per band a half octave wide band-pass and a meter, each on a copy of the tapped buffer. The band-pass
@@ -513,4 +547,91 @@ function DLZMOD_limiter(outs) {
     outs[0], {type: 'MaxMeter', vu: 'dlzmodLimOut', threshold: VU_THRESHOLD},
     outs[1], {type: 'MaxMeter', vu: 'dlzmodLimOut', threshold: VU_THRESHOLD},
   ]
+}
+
+// A physical headphone's left and right converters have their own TDM slots. Identify the jack
+// from the mod's Hear Solo copy in the headphone loop, before adding any blocks. The XS uses two
+// pairs, the full-size four (its master is on cout). Require an exact match on both sides so a
+// graph revision cannot send the filters to a shared work buffer or a digital output.
+function DLZMOD_hpFinish(list, outs) {
+  globalThis.DLZMOD_hpMapped = false
+  if (!Array.isArray(outs)) return []
+  const found = []
+  function visit(items, current) {
+    for (const b of items) {
+      if (Array.isArray(b)) visit(b, current)
+      else if (b && !b.type) current = b
+      else if (b && b.type === 'CopyFrom') {
+        const match = /@a\.([0-3])\.dlzmodSolo/.exec(b.src)
+        if (match) found.push([Number(match[1]), b.buf || current])
+      }
+    }
+  }
+  visit(list, null)
+  if (found.length !== 4 && found.length !== 8) return []
+  const result = []
+  for (let n = 0; n < found.length; n++) {
+    const [jack, output] = found[n]
+    if (jack !== Math.floor(n / 2) || !output || output !== outs[8 * jack + 4 * (n % 2)]) return []
+    result.push(DLZMOD_hpChain(output, jack))
+  }
+  globalThis.DLZMOD_hpMapped = true
+  return result
+}
+
+// Hand the screen a positive indication that this graph really installed the correction.
+// Reuse an existing meter. Sending an extra VU group costs no extra block or audio tap.
+function DLZMOD_hpStatus() {
+  return globalThis.DLZMOD_hpMapped ? {'dlzmod.hp': ['dlzmodLimIn']} : {}
+}
+
+// The whole graph has already made the USB, NDI and recording copies. Only this side's
+// physical output is current in the nested list, with the same bindings as its other side.
+function DLZMOD_hpChain(out, jack) {
+  const key = '@dlzmod.hp.' + jack + '.'
+  const param = n => `DLZMOD_hpValue(${key}live,${jack},${n})`
+  const blocks = [out, {type: 'Gain', gain: param(1)}]
+  for (let i = 2; i < 32; i += 3) {
+    blocks.push({
+      type: 'EqBand', kind: T_PEAK, bypass: `!${param(0)} || !${param(i + 1)}`,
+      freq: param(i), gain: param(i + 1), q: param(i + 2),
+    })
+  }
+  blocks.push({type: 'Gain', gain: `DLZMOD_hpFade(${key}fade)`})
+  return blocks
+}
+
+// Parse once per change, outside the audio loop. Reject the whole curve if any value is
+// missing or outside the UI range. A broken profile must also bypass the preamp.
+function DLZMOD_hpValue(raw, jack, index) {
+  const cache = globalThis.DLZMOD_hpCache || (globalThis.DLZMOD_hpCache = [])
+  if (!cache[jack] || cache[jack].raw !== raw) {
+    let values = null
+    if (typeof raw === 'string' && raw.length <= 1024 && raw) {
+      try {
+        const v = JSON.parse(raw)
+        if (DLZMOD_hpValid(v) && v[0]) values = v
+      } catch (e) {
+        // Invalid JSON from a saved state means bypass.
+      }
+    }
+    cache[jack] = {raw, values}
+  }
+  const v = cache[jack].values
+  if (v) return v[index]
+  if (index < 2) return 0
+  return [1000, 0, 1][(index - 2) % 3]
+}
+
+function DLZMOD_hpValid(v) {
+  if (!Array.isArray(v) || v.length !== 32 || !v.every(Number.isFinite)) return false
+  if ((v[0] !== 1 && v[0] !== 0) || v[1] < -30 || v[1] > 0) return false
+  for (let k = 2; k < 32; k += 3) {
+    if (v[k] < 20 || v[k] > 20000 || Math.abs(v[k + 1]) > 6 || v[k + 2] < 0.1 || v[k + 2] > 15) return false
+  }
+  return true
+}
+
+function DLZMOD_hpFade(value) {
+  return Number.isFinite(value) && value <= 0 && value >= -90 ? value : 0
 }

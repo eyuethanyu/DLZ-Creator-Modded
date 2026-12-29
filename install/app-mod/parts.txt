@@ -36,6 +36,8 @@ dlzmod-remote.js
 dlzmod-wifi.js
 # the headphone page's switches and the pads' Ducking page
 dlzmod-audio.js
+# Physical headphone EQ and local profiles
+dlzmod-headphones.js
 # the Media page's download button, date and time in recording names
 dlzmod-media.js
 # a recording that cannot start says why on screen

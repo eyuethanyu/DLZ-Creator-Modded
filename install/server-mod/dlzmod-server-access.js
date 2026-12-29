@@ -139,7 +139,7 @@ function DLZMOD_isTrackName(key) {
 function DLZMOD_keyRefusal(key, value, local) {
   if (key === "__proto__" || key === "constructor" || key === "prototype") return "reserved name";
   // whether the mixer sleeps is the server's to say (DLZMOD_sleepSet), from no client
-  if (key === "dlzmod.sleep") return "the server's own";
+  if (/^dlzmod\.(sleep$|hp\.)/.test(key)) return "the server's own";
   if (!local && /(^|\.)(file|recFile|currentFileName)$/i.test(key)) return "a file name from another device";
   if (!local && (key === "lock" || /^dlzmod\.(theme|bgColor|faderColor|rta)$/.test(key))) {
     return "only from the mixer's own screen";

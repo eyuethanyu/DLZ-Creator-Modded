@@ -17,11 +17,12 @@ function DLZMOD_knobs(list) {
 }
 
 // PageEQ's knobs (patch.py; knob 1 the HP filter, 2-4 frequency, gain and Q of the selected
-// band): faderlink's table has no eq.b4.*, so band 4's three go through the stand-ins
+// band): faderlink's table stops at b3. Other bands need three stand-ins.
 function DLZMOD_eqKnobs(list, prefix, band) {
-  if (band !== "b4") return DLZMOD_knobs(list);
+  if (!/^b(?:[4-9]|10)$/.test(band)) return DLZMOD_knobs(list);
   const on = { 1: "freq", 2: "gain", 3: "q" };
-  return DLZMOD_knobs(list.map((e, n) => (e && on[n] ? Object.assign({}, e, { stepKey: prefix + "eq.b4." + on[n] }) : e)));
+  const key = prefix + "eq." + band + ".";
+  return DLZMOD_knobs(list.map((e, n) => (e && on[n] ? Object.assign({}, e, { stepKey: key + on[n] }) : e)));
 }
 
 function DLZMOD_knobStep(t) {
@@ -32,16 +33,90 @@ function DLZMOD_knobStep(t) {
   Data.set(key, Math.min(1, Math.max(0, v + t.steps * 0.0125)));
 }
 
-// A preset saved with three bands (Mackie's, the factory's, an owner's) sets nothing on band 4,
-// so it would stay as the last preset left it: such a preset means the band flat. Both forms: an EQ
-// preset's keys (b1.gain), a channel preset's (eq.b1.gain). Only for values on Data.apply's own
-// scale (real dB), which is what presets are; they all pass Data.apply, the EQ page's Reset too.
+// Use the same palette for the curve, touch targets and the panel that follows the selected band.
+function DLZMOD_eqColor(colors, n) {
+  if (n >= 5) colors[n] = ["#66d9ef", "#ef83d1", "#e5bd57", "#98da88", "#c5a9ff", "#fa9871"][n - 5];
+  return colors[n];
+}
+
+// Keep every selection strictly inside faderlink's 0.1333..0.8667 stops so a click in either
+// direction is observable even on the outer bands. DLZMOD_eqTurn uses the same centres in the hub.
+function DLZMOD_eqPosition(n) {
+  return 0.1625 + (Math.max(1, Math.min(10, n)) - 1) * 0.075;
+}
+
+function DLZMOD_eqSelected(value) {
+  if (!Number.isFinite(value)) return 1;
+  return Math.max(1, Math.min(10, 1 + Math.round((value - 0.1625) / 0.075)));
+}
+
+// A picker in the EQ switch's label space keeps coincident nodes reachable on the XS and full-size.
+function DLZMOD_eqPicker(page) {
+  return new Button(page, {
+    anchors: [18, 22], size: [90, 48], round: 6, text: "EQ  1-10", triggerOnUp: true,
+    colors: [Color.buttonBg, Color.main50], textColor: Color.white, textStyle: { font: Font.font(500, "13pt") },
+    onPress: DLZMOD_eqChoices,
+  });
+}
+
+function DLZMOD_eqChoices() {
+  const selected = DLZMOD_eqSelected(Data.get("eqBand"));
+  return new PopupWindow(app, {
+    w: 432, h: 220, bgColor: Color.bgPopup,
+    initWidgets: function () {
+      for (let n = 1; n <= 10; n++) {
+        new Button(this, {
+          anchors: [16 + (n - 1) % 5 * 80, 66 + (n > 5 ? 72 : 0)], size: [74, 64], round: 6,
+          text: "B" + n, colors: [n === selected ? Color.main : Color.buttonBgPopup, Color.main50],
+          textColor: Color.white, textStyle: { font: Font.font(500, "15pt") }, triggerOnUp: true,
+          onPress: () => {
+            this.close();
+            Data.set("eqBand", DLZMOD_eqPosition(n));
+          },
+        });
+      }
+      new Button(this, {
+        anchors: [null, 8, 8], size: [48, 48], text: $FA.times, triggerOnUp: true,
+        colors: [Color.bgPopup, Color.buttonBg],
+        textColor: Color.white, textStyle: { font: Font.fa("26px") }, onPress: () => this.close(),
+      });
+    },
+    onDestroy: function () {
+      PopupWindow.prototype.onDestroy.call(this);
+      DLZMOD_repaintSoon();
+    },
+    paint: function (t) {
+      PopupWindow.prototype.paint.call(this, t);
+      t.drawText("EQ", 216, 32,
+        { color: Color.main, font: Font.font(600, "17pt"), align: "center", valign: "middle" });
+    },
+  });
+}
+
+// DLZ Creator manual p. 43. Use the same physical units on the screen and in the hub.
+// An incomplete filter with gain would reuse the preceding mix's frequency or Q.
+function DLZMOD_eqValid(values, key) {
+  const gain = values[key + "gain"], freq = values[key + "freq"], q = values[key + "q"];
+  return Number.isFinite(gain) && Math.abs(gain) <= 15 && Number.isFinite(freq) && freq >= 20 && freq <= 20000
+    && Number.isFinite(q) && q >= 0.1 && q <= 15;
+}
+
+// Presets come through Data.apply in dB. Omitted gains must not carry over from the last EQ.
+// Cover both a dedicated EQ preset (b1.gain) and a channel preset (eq.b1.gain).
 function DLZMOD_eqOld(v) {
-  if (!v) return v;
-  for (const p of ["", "eq."]) {
-    if (p + "b1.gain" in v && !(p + "b4.gain" in v)) return Object.assign({}, v, { [p + "b4.gain"]: 0 });
+  if (!v || typeof v !== "object") return v;
+  const first = Object.keys(v).find((k) => /^(eq\.)?b([1-9]|10)\.(gain|freq|q)$/.test(k));
+  if (!first) return v;
+  const p = first.startsWith("eq.") ? "eq." : "";
+  const out = { ...v };
+  for (let n = 4; n <= 10; n++) {
+    const key = p + "b" + n + ".";
+    if (DLZMOD_eqValid(out, key)) continue;
+    delete out[key + "freq"];
+    delete out[key + "q"];
+    out[key + "gain"] = 0;
   }
-  return v;
+  return out;
 }
 
 // wrapped once, at load: every preset passes Data.apply
@@ -56,7 +131,7 @@ function DLZMOD_eqOld(v) {
 // ducking keys come from the server's own defaults (patch.py) and are added here for the app
 function DLZMOD_initKeys() {
   DLZMOD_limConv();
-  Object.entries(Object.assign({}, DLZMOD_keys(), DLZMOD_duckKeys())).forEach(([k, v]) => {
+  Object.entries(Object.assign({}, DLZMOD_keys(), DLZMOD_duckKeys(), DLZMOD_hpKeys())).forEach(([k, v]) => {
     if (Data.has(k)) return;
     const conv = Data.convIn && Data.convIn[k];   // the hub's unit -> the screen's 0..1
     Data.data[k] = conv ? conv(v) : v;

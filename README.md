@@ -77,8 +77,9 @@ below. Most start as stock: turn on what you want; the few that are on from the 
 
 - Meters before the fader, after it, or both, with yellow and red zones and a dB scale *(Display)*
 - Hide the header bar for more room; messages still show for a moment *(Display)*
-- The sound of the channel behind its EQ curve (the Spectrum switch), and a fourth EQ band on every
-  channel *(Channel, EQ)*
+- Tap *Spectrum* to cycle through Off, Pre-EQ and Post-EQ behind the channel's EQ curve *(Channel, EQ)*
+- Adjust ten parametric bands on every channel with EQ. Tap *EQ 1-10* to choose a band when dots
+  overlap *(Channel, EQ)*
 - A high-contrast look, your own background and your own colour for the faders, meters and what is
   selected *(Colors)*
 - Sleep mode: screen and lights off while the sound keeps running, from a button, a pad or after a
@@ -113,6 +114,8 @@ below. Most start as stock: turn on what you want; the few that are on from the 
 
 ### Headphones
 
+- Set the stereo ten-band EQ for each headphone, with a preamp, bypass and four named profiles
+  per jack *(headphone page, EQ)*
 - Choose per headphone whether it hears solo *(headphone page, Hear Solo)*
 - Every headphone mix to the computer at the same time, on its own USB channels: headphone 1 on 3-4
   as stock, 2 on 5-6 (3-4 before), on the full-size 3 on 7-8 and 4 on 9-10 *(headphone page, Send to USB)*

@@ -1,3 +1,8 @@
+// Wait for the entire listener transition. An intermediate fade is never a restart value.
+function DLZMOD_saveDeferred() {
+  return (DLZMOD_settingsState && DLZMOD_settingsState.setting) || DLZMOD_hpBusy();
+}
+
 // The state save, in place of stock's (the 3 s timer, and once at the start). Stock runs mv and sync -d
 // without awaiting them: a rejected mv is an unhandled rejection (node exits), and a save over 3 s
 // lets the next one truncate the .tmp under the first's pending mv. Here one save runs at a time; a
@@ -8,7 +13,7 @@ async function DLZMOD_save(force, io) {
   const st = (globalThis.dlzmodSave = globalThis.dlzmodSave || { busy: false, failed: false });
   const now = io.now ? io.now() : Date.now();
   // (undefined at the startup save, as this part's own state)
-  if (DLZMOD_settingsState && DLZMOD_settingsState.setting) {
+  if (DLZMOD_saveDeferred()) {
     if (force) io.setDirty(true);
     return false;
   }

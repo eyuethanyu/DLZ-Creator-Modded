@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.10.0
+
+- (DLZ FEATURE) Ten parametric EQ bands on channels and the main mix
+- (DLZ FEATURE) Add Off, Pre-EQ and Post-EQ modes to the EQ spectrum analyzer
+- (DLZ FEATURE) Ten-band headphone EQ and four saved profiles per jack
+
 ## v0.9.1
 
 - (MOD FEATURE) The installer notices an SD card that holds less than it says

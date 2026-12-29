@@ -152,37 +152,56 @@ The 8 guards are hash-pinned in the updater: a package that changes one needs a 
 
 ## The sound behind the EQ curve (#131)
 
-The EQ page shows the channel's sound behind the EQ curve, on both models: the analyser and the taps
-go into `mixergraph-dlzlite.js` and `mixergraph.js` alike (the full-size has mics 3 and 4 and player 3
-instead of the virtual channels, `DLZMOD_rtaCode`) [XS: device; full-size: `tests/graph-check.js` and the
-sandbox, not yet on a mixer, so its processor load is unknown]. A **Spectrum** switch on every EQ
-page, under Mackie's EQ switch (which moves up in its box for it, patched `PageEQ.initWidgets` and
-`paint`), turns it on or off for all channels at once: hub key `dlzmod.spectrum`, off by default on both models (its load on a full-size is not known); off,
-no channel is measured (`dlzmod.rta` 0, the graph's spectrum blocks bypassed) and nothing is drawn
-[sandbox]. `dlzmod.rta` is saved with the other keys, so a mixer switched off on an EQ page starts with
-it set; the first VU message on the screen with no EQ page open clears it (`DLZMOD_rtaVu`) [static].
+The **Spectrum** button below the EQ switch cycles **Off**, **Pre-EQ** and **Post-EQ** on the
+full-size and XS, including the master. All channels and browsers share the saved `dlzmod.spectrum`
+preference. Missing, false and 0 mean Off. True and 1 retain Post-EQ. Pre-EQ saves 2.
+Only an open EQ page on the mixer's own screen can select a tap. A browser draws the same trace
+when its strip and mode match. Changing taps resets the curve and its averaging. Off and leaving
+the page stop the measurement. The first VU message with no EQ page open clears any tap saved at
+power-down (`DLZMOD_rtaVu`) [static].
 
 - **Graph** (`graph-mod/dlzmod-graph.js`, patched into `mixergraph-dlzlite.js` and `mixergraph.js`): the mod's first
   change to the audio engine. A mono buffer of its own (`dlzmodRta`), cleared at the start of each
-  cycle; a tap (`GainWithLinMixTo`, stereo -6 dB per side) right after each channel's EQ, behind
-  Mackie's "dynin" meter, bypassed unless hub key `dlzmod.rta` names that channel; at the end, before
+  cycle. Two taps per side (`GainWithLinMixTo`, stereo -6 dB per side), one active position at a time.
+  On the full-size and XS, Pre reads the same work buffer after input gain or trim and before the
+  first EQ block, including the HPF. Post reads it after the HPF and all bands at the dynamics input
+  meter, before dynamics. Master reads the main sum. `DLZMOD_rtaPre` follows nested graph lists before
+  compilation, pairing the first EQ on each buffer with the post tap that reads that buffer. Thus the
+  mix-minus copies use neither tap. At the end, before
   the file's own `compileGraph(graph)`, per half-octave band (22.4 Hz - 16 kHz, 20 bands, #217) a copy, a
   high-pass a quarter octave below the centre and a low-pass a quarter octave above (`EqBand` `T_HP` and
   `T_LP`, Q 0.707, bypassed with no channel measured) and a `MaxMeter`, reported as the VU group
   `dlzmod.rta`. `EqBand`'s own band-pass (`T_BP`, which Mackie never uses) read silence on every band
   [device]. Each tap is a nested list, so Mackie's next block keeps its buffer.
-  `tests/graph-check.js` (from `tests/patches.sh`) builds both graphs in a stand-in for dspserver's
-  prelude: Mackie's 583 blocks (XS) or 676 (full-size) unchanged and in order, the mod's 95 writing
-  only its own two buffers [static; the spectrum follows the EQ on the mixer: device].
+  `tests/graph-check.js` (from `tests/patches.sh`) checks both model graphs for tap positions,
+  identical audio paths and a single analyser. Check both against the original dump before device use.
+  Hardware checks are pending on both models. Start on the full-size at low level with a steady 1 kHz
+  tone and neutral processing. A broad 12 dB cut should reduce Post while Pre stays steady. Compare
+  both with EQ bypassed, check stereo, channel changes and silence, and compare recordings while changing
+  only the mode. Repeat three 30 s runs per mode against the binary switch baseline, logging mean and
+  worst free block time, responsiveness and dropouts. Require at least 15% worst-block headroom and
+  zero dropouts. Earlier XS timings in [components/dspserver.md](components/dspserver.md) cover Post
+  with the binary switch only.
 - A channel with **Bypass All Processing** on (its Setup page, `<prefix>procBypass`) skips its EQ,
   high-pass and dynamics in Mackie's graph: EQ changes are neither heard nor seen in the spectrum
   there. Stock behaviour, easy to miss: the EQ page does not show it [device: 9/10].
-- **Which channel** (`dlzmod.rta`: 0 none, 1-2 mics, 3-4 players, 5-6 virtual, 7 samples, 8 master;
-  `DLZMOD_rtaCode`): set by the mixer's own screen when its EQ page opens, changes channel or closes
-  (PageEQ `onShow`/`sync`/`onHide`, patched), and 0 at `startGUI`. The server takes it from the
-  screen only (`DLZMOD_keyAllowed`); a browser shows the spectrum when its EQ page has the screen's
-  channel. In `DLZMOD_keys` (so app.js knows it and the card's state has it from the install), not a
-  setting [sandbox: 3 for channel 3/4, 8 for LR, 0 after leaving the page].
+- **Which channel** (`dlzmod.rta`): 0 none, 1-2 mics, 3-4 players, 5-6 virtual, 7 samples, 8 master,
+  9-10 mics 3-4 and 11 player 3 on the full-size. Add 16 for Pre-EQ. The screen sets this key
+  (`DLZMOD_rtaSelection`) when the EQ page opens or changes strip or mode, and clears it when the
+  page closes or the GUI starts. The server accepts it from the screen only. Both the mode and the
+  strip must match for a browser to draw the spectrum [static].
+- **Switching taps** [static]: `configureVU` exposes just the 20 meter bytes. The hub forwards them
+  without a tap ID, sequence number or acknowledgement from the DSP. The screen and browser each
+  clear the line and the average when leaving a tap. They discard the first complete message after
+  the requested and screen selections agree again and all messages for the next 100 ms, starting
+  the clock on arrival so a pause before the first message cannot use up the wait. Each change
+  restarts it. This spans three nominal meter ticks and one 100 ms rise time. In a simulated 33 ms
+  replay the first four arrivals were discarded (0, 33, 66 and 99 ms). The first accepted message
+  at 132 ms seeded the average at -40 dBFS despite queued -10 dBFS messages. The 33 ms cadence is
+  a test condition. The transport delay on each model and the browser remains unmeasured. A queue
+  delivering old measurements past the window can still show an old level. Before device acceptance,
+  measure the last stale arrival with distinct signals and repeated quick mode and strip changes,
+  including a busy browser link. Increase the window if the recorded tail reaches it.
 - **Drawing**: every VU message (`parseVuData`, patched) goes to `DLZMOD_rtaVu`: the band bytes
   (Mackie's VU scale, 1/80 per dB) as 128 points over the curve's 20 Hz - 20 kHz, interpolated in dB
   between bands (Catmull-Rom, never beyond the two nearest bands), on a **fixed scale** of its own,
@@ -196,10 +215,10 @@ it set; the first VU message on the screen with no EQ page open clears it (`DLZM
   fill (its cost below) [device]. Averaged like a meter (`DLZMOD_rtaSmooth`: in dB, up in about 0.1 s, down in about
   0.3 s; 0.4 s both ways felt late on the mixer, 0.05 s and 0.2 s with a quicker glide jumpy; before that: peaks held, falling 20 dB/s, which a
   steady dip drowned in). The
-  bands soften an EQ change (2nd-order filters, neighbours leak in), and more bands do not help: a
+  bands in Post-EQ soften an EQ change (2nd-order filters, neighbours leak in), and more bands do not help: a
   -15 dB cut at 4 kHz Q 4 on pink noise reads -2.9 dB with 10 bands, -3.2 with 20 or 30, -3.3 with 60;
   twice the filters per band, -4.6 [static: a simulation of the filters]. So `DLZMOD_rtaEqShape`
-  draws the EQ from the curve Mackie's widget has (`graphPoints`): the curve as a band sees it comes
+  in Post-EQ draws the EQ from the curve Mackie's widget has (`graphPoints`): the curve as a band sees it comes
   off on the sound's scale and the curve goes on, on its own scale (at 60 dB alone a cut looked half as
   deep [device: "moves, but does not reflect what it is doing"]); not with the EQ bypassed or
   `procBypass` on, and fading out under -54 dBFS, so a boost never shows sound that is not there. So a
@@ -232,38 +251,35 @@ it set; the first VU message on the screen with no EQ page open clears it (`DLZM
   85 %, High contrast 100 %, set at each message so a change of look shows
   at once; Mackie's own greys were too dim [sandbox].
 
-## The fourth EQ band (#25)
+## Ten-band channel and master EQ
 
-On both models the EQ page has a fourth band. Knobs, sound and old presets tested on the XS [device,
-dev-c34a68f]; on the full-size only the page, in the sandbox.
+- **Signal path** [static]: both graphs use the same band lists as the three stock filters, including
+  stereo sides and the master's duplicate mix-minus paths. The XS has 10 lists, the full-size 9.
+  Each occurrence of band 3 is followed by a copy for each of bands 4-10 with its own keys. A zero
+  gain skips the filter. HP, EQ bypass and spectrum tap positions are independent of band count.
+  Run `tests/patches.sh` with the original graphs to check the order and every binding.
+- **Page** [static]: the widget's band configuration drives touch and curve drawing. *EQ 1-10* beside
+  the EQ switch opens a numbered chooser for overlapping dots. Knobs 2-4 use the stand-ins for
+  bands 4-10 (see [faderlink](components/faderlink.md)). The full-size's fifth knob sends a 0.1833
+  step clamped to 0.1333-0.8667. The hub converts its direction to one band and returns that band's
+  centre to faderlink. The ten centres lie between 0.1625 and 0.8375.
+- **Saved mixes** [static]: all three defaults tables add the same flat bell filters, preserving
+  the first four frequencies. The screen's Reset covers all ten. A preset or snapshot with three or
+  four bands flattens the missing gains on that strip. Other strips keep their settings.
+- **Recall limits** [static]: frequencies from 20 to 20,000 Hz, gains from -15 to +15 dB and Q
+  from 0.1 to 15, inclusive ([DLZ Creator manual, p. 43](https://mackie.com/img/file_resources/DLZ%20CREATOR%20OM.pdf#page=43)).
+  A partial or invalid filter on bands 4-10 is recalled flat. Settings imports check the complete
+  filter before overlaying it on the current mix, so a rejected gain cannot retain the live boost.
+- **Full-size selector feedback** [static]: the hub checks a turn against the last raw value and
+  the centres recently sent back to faderlink. The first position a whole number of steps away gives
+  the direction. At the stops, the clamped value gives it. Host tests replay fast reversals and echoes.
 
-- **Graph**: patch.py adds `b4` to all 10 lists of bands in `mixergraph-dlzlite.js` (the only
-  anchor that occurs more than once, with its count in `GRAPH_PATCHES`): 18 `EqBand`s more, each right
-  after its band 3, peak like bands 1-3. Skipped while its gain is 0. `tests/graph-check.js` checks
-  each one against its band 3 and runs its other checks without them. Heard on the mixer
-  [device]. Processor load: ~0.18 points per active band, ~3.2 for all 18 [device, 14 measured],
-  table in [components/dspserver.md](components/dspserver.md).
-- **Full-size**: `patch.py graph-full` puts the same band in the 9 lists of `mixergraph.js`. Both
-  files are patched on every card, the model's own one runs. `tests/graph-check.js`
-  checks it against the stock file. It never ran on a full-size: its load is not measured and a
-  mistake would show there first [static].
-- **EQ page**: band 4 is one more line in `bandsConfig`, in the spare colour of `Color.eqBands`; the
-  widget's drawing and touch loop over the bands. `patch.py` changes what counts three: the panel's
-  title and key lists, `eqBand` <-> selected band.
-- **Knobs**: as for bands 1-3, knob 1 the HP filter, 2-4 frequency, gain and Q of the selected band,
-  chosen by touch on the XS. faderlink has no `eq.b4.*`, so with band 4 selected `DLZMOD_eqKnobs`
-  puts knobs 2-4 on the stand-ins (`faderlink.md`, "Knob stand-ins"). On the XS the real knobs move
-  it [device], so `a.1.pan`, `f.0.pan` and `f.1.pan` work as stand-ins too.
-- **The full-size's fifth knob**: `eqBand` is now four bands of 0.25. faderlink moves it 0.1833 a click
-  within 0.1333-0.8667, so turning passes every band, from any band's own value, one or two clicks
-  each [static, from faderlink's numbers].
-- **Keys**: both copies of Mackie's state defaults in `server.js` and the one in `app.js` loop over four
-  bands, with the same conversions; the default is flat at 10 kHz. `srv_data.json` is merged over the
-  defaults, so a mixer that has run before gets the keys at its next start. New presets and snapshots
-  contain the band. The EQ page's Reset sets it flat (`$DEFAULTS.eq`).
-- **Old presets and snapshots** set nothing on keys they do not have, so band 4 would stay as it was.
-  A preset without it goes flat in `DLZMOD_eqOld` (a wrap of `Data.apply`, every preset passes there), a
-  snapshot in `DLZMOD_snapEq` (server, `SNAP_LOAD`), per channel. Only the gain is set.
+- **Pending on both models**: check two-digit keys in the patched widget, EQ and channel preset
+  export, snapshot recall, restart, curve and touch in the sandbox and on the mixer. On the full-size,
+  turn from 1 through 10 and back slowly and rapidly. Check frequency, gain and Q on 1, 4, 5, 9 and
+  10, including a stereo strip and master. Compare flat, bypass and active sweeps on both sides.
+  Record headroom and dropouts with Spectrum on and every band boosted or cut. The XS measurements
+  for a fourth band in [dspserver](components/dspserver.md) predate ten bands.
 
 ## Headphones: solo and the computer send per headphone (#60)
 
@@ -287,6 +303,66 @@ the page in the sandbox (XS and full-size) [static]; sound not heard on a mixer 
   switches the sends off. The page's switch is no longer greyed out while another headphone's send is
   on, and its label names the pair (`DLZMOD_hpUsbLabel`). Who used headphone 2's send before now
   finds it on USB 5/6. Send to NDI stays one headphone at a time (one NDI output).
+
+## Headphone EQ and saved profiles
+
+[static] On PageAux open **EQ** beside Hear Solo. Check the headphone number, select one of ten
+bands and tap the middle value to type or step with the buttons. Both sides share each peak.
+Preamp runs from −30 to 0 dB, before the bands. The frequency range is 20–20,000 Hz, Q 0.1–15
+and the headphone gain range ±6 dB per band. Boosts can add up even across bands. Lower the
+preamp and start with the physical level down. Flat resets the draft to bypass and 0 dB preamp.
+**Apply** makes the draft active on this jack. Close discards it. EQ bypass removes both preamp
+and filters. Save as names and writes the selected slot (1–4) for just this jack. Recall edits
+the draft only. Apply to use the recalled settings.
+
+[static] The server keeps a live curve and four slots per jack in the global hub state
+(`dlzmod.hp.N.live` and `dlzmod.hp.N.1` through `.4`). Existing state gets bypassed defaults.
+A live curve is one JSON array with on/off, trim and ten frequency/gain/Q triples. Unknown or
+invalid curves bypass, a missing or bad slot cannot replace a working curve. These settings
+follow the mixer across restarts. Snapshot recall skips this namespace. A transition steps
+the jack's final gain down, swaps all parameters at −90 dB, holds for 45 ms and steps back up.
+The server owns this sequence, which still finishes if a browser leaves. A later Apply during
+the change waits for the current ramp. The hub clears an interrupted fade at startup.
+A settings import checks each named slot
+and active profile, skips invalid entries, and sends valid changes through the same jack ramp.
+The hub holds a state save until the final gain returns to 0 dB. A backup restores the listener
+profiles, while a mix snapshot leaves them alone.
+
+[static] When its destination check passes, the graph adds correction on the headphone DAC pairs
+only, after all stock graph operations and before the separate spectrum analyser.
+
+[guess] The physical channels should receive the result
+of the selected master or custom pre/post mix, intercom selection, Hear Solo, mute, level and
+setup tone. Computer send, NDI, recording and master mix copies have already taken their input.
+No extra buffer is introduced. Each side has two gains and ten peak filters, skipping zero-gain
+bands. That is 96 blocks for four jacks on full-size and 48 for two on XS. The channel EQ switch
+has no binding here. Correction also applies to setup audio already in the physical buffer.
+
+[guess] Confirm against both stock graphs before use. The XS destination order comes from the
+[mixer graph map](components/mixergraph.md). The additional full-size slots 16/20 and 24/28 are
+inferred. `DLZMOD_hpFinish` requires the expected Hear Solo destinations or skips the correction.
+A graph with the chain sends the extra VU group `dlzmod.hp`. Without a recent group the
+editor reports that EQ is unavailable on open or Apply. `tests/graph-check.js` checks the
+match and the final block order. Confirm on both authorized bundles that `configureVU` runs
+after the output list is complete, that sharing the limiter input meter works, and that both
+the mixer screen and a paired browser receive this group even during silence. Verify UI fit, persistence,
+profile switching and gain measurements separately. Recheck the order of master-follow,
+pre/post, solo, mute, intercom and setup tone on both models with simultaneous USB sends.
+Confirm that correction reaches every physical jack and stays out of every digital tap.
+
+[guess] Pending measurements for this feature on both models. Record model, firmware, commit
+and routing. Begin with headphones disconnected and levels down. At each jack use a properly
+attenuated stereo line capture and a low-level sweep. Compare enabled and bypassed, first with
+one peak at 1 kHz, −6 dB, Q 1 and trim 0. Require −6 ±0.5 dB on both sides. Repeat with two
+different centre frequencies on two jacks simultaneously and with trim alone. Check each other
+jack and the main against their own baselines (within 0.5 dB), and USB, NDI and recordings.
+Check bypass and profile switching at low levels for clicks. Verify the ten bands and the saved
+curves after restart, and again after snapshot recall. An impulse comparison on a common clock
+must show no extra 128-sample block at 48 kHz. Report uncertainty separately from filter phase.
+Compare three 30 s runs each against stock routing with the spectrum running, processing off,
+typical curves and every band active on every jack. Include channel EQ if present. Measure mean
+and worst free time per block using [dev/dsp-headroom.sh](../dev/dsp-headroom.sh). Reboot after
+instrumentation and check the signal again. Require ≥15% free on the worst block and no dropouts.
 
 ## Ducking: which mics, which strips, how deep and how fast (#18)
 

@@ -125,10 +125,10 @@ headphone 1 and 2 mixes.
   master fader [static; device: the meter stays put when the master fader is pulled down]. The mod's
   Both meter mode computes the level after it in the app (#134, [../mod.md](../mod.md)).
 - **EQ**: 3 `EqBand`s + HPF per strip, keys `eq.b1-3.*`, `eq.hp.*`; app.js and the faderlink knob
-  table know only b1-b3. The mod adds a fourth on both models (#25, [../mod.md](../mod.md)). A band is
+  table know only b1-b3. The mod adds bands 4–10 on both models ([../mod.md](../mod.md)). A band is
   skipped while its gain is 0 (`!@...gain` in `bypass`); the band's own `bypass` key is not read.
   The lists of bands: 4 strips and 6 for the master (L, R of the main mix, the USB and the NDI
-  mix-minus), 18 band blocks more in all on the XS; the full-size's `mixergraph.js` has 9 lists [static].
+  mix-minus), seven extra blocks on each of 18 XS paths; the full-size's `mixergraph.js` has 9 lists [static].
 
 ## Features in the graph
 
@@ -195,9 +195,10 @@ headphone 1 and 2 mixes.
   needs a `dspserver` restart (audio drops briefly; an update applies at a start). Overwritten by a
   `dspserver` package update. Users: the EQ spectrum (#131), the master's gate and the limiter on
   the main out (#59, [../mod.md](../mod.md)).
-- Compiled size, stock: 583 blocks on the XS, 676 on the full-size; the spectrum adds 95 on either
-  (14 taps, the analyser), and the tap count is the same because the full-size has no virtual
-  channels [static, `tests/graph-check.js`].
+- Compiled size, stock: 583 blocks on the XS, 676 on the full-size. The spectrum adds 109 on either
+  (28 taps and a shared analyser, 14 sides per position on both models). The HPF sits between
+  the Pre-EQ and Post-EQ taps along with every EQ band. Confirm with both original graphs via
+  `tests/graph-check.js` before device use [static, expected].
 - Own state keys work: the hub stores and broadcasts any key, the graph binds to it, and an unset
   key leaves the block at its default (with several keys in one binding: until all are set). A Mod
   page toggle can thus drive a new block. Values are in the hub in real units (dB, ms, Hz: e.g.

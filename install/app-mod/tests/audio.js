@@ -25,7 +25,7 @@ test("headphones: each Send to USB names its own pair, the same as the graph's (
 test("headphones: the Hear Solo switch in the right column, between Color and Send to USB (#60)", () => {
   const w = ctx.DLZMOD_hpSoloSwitch({}, 815);
   const [x, y] = plain(w.anchors);
-  assert.strictEqual(x, 826, "Mackie's switches' column (x + 11)");
+  assert.strictEqual(x, 865, "right half of the column, beside EQ");
   // Mackie's Color box ends at 192 + 50 + 5; Send to USB's two-line label starts ~30 above its 367
   assert.ok(y - 30 > 247 && y + 44 < 367 - 30, "room for its label above, clear of Send to USB's: " + y);
 });
