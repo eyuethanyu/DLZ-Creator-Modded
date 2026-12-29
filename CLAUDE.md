@@ -61,14 +61,14 @@ tag (**[device]** / **[static]** / **[guess]**) instead of leaving it in the con
   is tested on the mixer itself, after the fast tests, the sandbox and the device review. Say why
   before starting a rehearsal.
 - `VERSION` is the mod version shown in Settings and on the installer's screens (`v0.1.0` .. `v9.99.99`);
-  bumped in `develop` right after a release (below); a new version is released only when
+  bumped by PR into `main` for the next cycle (below); a new version is released only when
   functionality is added or changed, not for cosmetic tweaks.
 - The install guide (`docs/INSTALL.md`) shows the installer's screens (`docs/images/install/`, with
   the version sticker). When an installer text, its look or `VERSION` changes: copy changed texts
   into `dev/installer-mockup.py`, re-render with `--no-sheet docs/images/install`, and read the guide
   against the change. `--check docs/images/install` (WSL) says whether the screens are current.
-- The roadmap lives on GitHub: every bug and feature is an issue in `Oulsen/DLZ-Creator-Modded`
-  on the board https://github.com/users/Oulsen/projects/2 (life cycle, labels and milestones:
+- The roadmap lives in the fork's issues (`eyuethanyu/DLZ-Creator-Modded`).
+  Read the issue and all its comments before starting work (life cycle, labels and milestones:
   `docs/DEVELOPMENT.md` "GitHub workflow"). Title `(DLZ FEATURE|DLZ BUG|MOD FEATURE|MOD BUG|DEV) ...`
   in plain language, no technical terms (DLZ FEATURE = something the mod lets the mixer do, MOD
   FEATURE = the mod itself: install, updates, safety, support; DLZ BUG = stock Mackie
@@ -78,46 +78,35 @@ tag (**[device]** / **[static]** / **[guess]**) instead of leaving it in the con
   `dlz-feature`, `dlz-bug`, `mod-feature`, `mod-bug`, `dev`), or
   `(ANALYSIS) ...?` for an idea that first needs research (label `analysis`); lasting knowledge lives
   in the topic notes and the body points to it, work details of one issue go into its own body (a
-  collapsed `<details>` block under "Technical notes"). There is no backlog file: to-dos are issues,
-  progress is the board. A new
-  roadmap item = a new issue (with `gh`, after the user agrees); when work starts or finishes, move
-  its card on the board (Todo, Next Version, In progress; after the merge close the issue with
-  "Fixed in develop, comes with vX.Y.Z." and move it to Fixed in develop; Released at the
-  release). Never post Mackie code or dump secrets in issues. A defect found in what
-  the release being worked on brings (not shipped yet) is simply fixed, without an issue; a defect
-  in a released version, or in stock Mackie behaviour, gets a `MOD BUG` / `DLZ BUG` issue.
-- Never commit to `main` or `develop` directly: every change on its own branch from `develop`, a PR
-  into `develop` (`/pr`, squash-merged by the user); a release is a PR `develop` → `main`,
-  fast-forwarded by the user with `git push origin <commit>:main` (never the merge button), so `main`
-  and `develop` stay one commit (`docs/DEVELOPMENT.md`, "Branches" and "Releases"). A milestone's
-  issues of one area share one branch and PR (`docs/DEVELOPMENT.md`, "Several issues in one PR")
-  (coded side by side by agents in their own worktrees, one commit per issue), one `/code-review`,
-  one device review at their highest tier and one drop-in with a checklist; a new write path or
-  boot route goes alone; the next PR is coded while the user looks at the last. Every PR: `/pr`
-  → `/code-review` → fixes → the user merges. Right after `/pr`, run `/code-review` on the opened
-  PR (Claude Code's built-in review skill), so the whole diff is read; a docs-only PR gets no
-  agent, Claude reads it for consistency and correctness instead; findings fixed as new commits on
-  the PR or named in the PR description, before the merge; Claude checks the fixes itself, no
-  second agent pass. Only a PR that changes the mod or anything else that runs on the mixer adds two
-  steps before the merge: the device review on the PR's final diff, then a drop-in of its branch on
-  the dev card (`dev/push.sh`) that the user looks at; a fix from either is a new commit on the PR,
-  which the device review reads again at its tier. Docs and DEV PRs skip both (`docs/DEVELOPMENT.md`,
-  "Review" and "On the mixer before the merge"). The release PR `develop` → `main` too: once the milestone's
-  issues are done, one final `/code-review` on it before the fast-forward ("Releases", step 2).
-- A patch to the released version (a correction that should not wait for the next release): a
-  `patch/...` branch from `main`, a PR into `main` (merge commit, the only method there; same review
-  as into `develop`), then right after `main` merged into a `sync/...` branch from `develop`
-  (`git merge --no-ff origin/main`, never a squash or a PR: `develop` only squashes), which the user
-  fast-forwards `develop` to with `git push origin <commit>:develop`, so `develop` contains `main`
-  and the next release still fast-forwards. Docs-only patches get no
-  version; one that changes what runs on the mixer is `vX.Y.Z+1` (`docs/DEVELOPMENT.md`, "Patches").
-- Right after a release, bump `VERSION` in `develop` as its own PR (`docs/vX.Y.Z-bump`), before any
-  other change of the new cycle; a feature or fix branch never bumps (`docs/DEVELOPMENT.md`,
-  "Version bump"). The bump PR opens a `## vX.Y.Z` section in `CHANGELOG.md` (newest version first);
-  every PR that finishes a milestone issue adds its title there as a bullet, in the order DLZ
-  FEATURE, DLZ BUG, MOD FEATURE, MOD BUG, no DEV (the release PR and the release notes use the same
-  order, as sections). The same PR updates the README's "What the mod does" (the current mod, by group)
-  when it changes what the mod does.
+  collapsed `<details>` block under "Technical notes"). Ask the owner before creating any new
+  issue. Never post Mackie code or dump secrets in issues. Keep fixes to unshipped changes with
+  the work that introduced them. Use `MOD BUG` for a defect in a released version and `DLZ BUG`
+  for stock Mackie behaviour.
+- Start every branch from fresh `origin/main`. Target `main` with every PR, including docs,
+  fixes, version bumps, patches and release preparation. Push only the work branch. Related
+  milestone issues can share a PR with one commit per issue and a device review at the highest
+  applicable tier. Give each new write path or boot route its own PR.
+- Open a draft with `Refs #N` for each related issue. Get a fresh, independent agent review on
+  every PR, including docs. Post the verdict, findings and reviewed commit as a PR comment.
+  Fix findings on the branch and have the new diff reviewed. Mark ready after a positive review
+  and green checks. Only the owner gives final approval and merges.
+- Changes that run on the mixer also need device review of the final diff and the applicable
+  mixer checks before merge (`docs/DEVELOPMENT.md`, "On the mixer before the merge"). Repeat
+  the checks affected by any fixes. Record missing hardware checks explicitly.
+- After a verified merge into `main`, comment on completed feature and bug issues with the PR,
+  commit, target version and outstanding tests. Close them as **Fixed in main**. Leave incomplete
+  work, research and checklist references open. Mark **Released** only after publication.
+- Start the next cycle with a dedicated `VERSION` bump PR into `main` (`docs/vX.Y.Z-bump`).
+  It opens the newest `## vX.Y.Z` section of `CHANGELOG.md`. Each PR completing a user-facing
+  milestone issue adds its title in order (DLZ FEATURE, DLZ BUG, MOD FEATURE, MOD BUG) and updates
+  the README's "What the mod does" when needed. Docs-only fixes need no version or tag.
+- Before a release, review all changes on `main` since the last published tag and check the
+  milestone, version and changelog. If files need edits, send a short-lived preparation PR to
+  `main` for owner review and merge. Build and test the final `origin/main` tip. If it moves,
+  rebuild and retest. Run `release.sh ready` immediately before the maintainer pushes an annotated
+  version tag on that tested commit. A tag creates a draft. Keep
+  signing approval, file comparison, mixer acceptance and publication separate
+  (`docs/DEVELOPMENT.md`, "Releases" and "Patches").
 - `dumps/` and `build/` are private and git-ignored. Never commit Mackie binaries, dumps or `.upd`
   files; in notes, describe Mackie code and point to it (file, function, search string), never paste
   it. Names, paths, settings, message fields and `patch.py`'s anchors are fine; copied code lines are not.
