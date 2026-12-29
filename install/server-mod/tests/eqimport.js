@@ -438,6 +438,32 @@ test("EQ import: paired upload only to the card, bounded names, body and origin,
   assert.ok(!ctx.DLZMOD_updateWrite.running);
 });
 
+test("EQ import: production mount check refuses another disk and internal storage", async () => {
+  const io = fs.promises;
+  const read = io.readFile;
+  const valid = () => ctx.DLZMOD_eqInputDir("/tmp/mnt/mmcblk8p2", "/proc/mounts");
+  const real = ctx.DLZMOD_recReal;
+  const files = {
+    "/proc/mounts": "/dev/mmcblk8p2 /tmp/mnt/mmcblk8p2 vfat ro 0 0\n",
+    "/sys/block/mmcblk8/device/type": "SD\n",
+    "/sys/block/mmcblk8/mmcblk8p1/dev": "179:65\n",
+    "/proc/self/mountinfo": "23 1 179:65 / / rw - ext4 /dev/mmcblk8p1 rw\n",
+  };
+  try {
+    ctx.DLZMOD_recReal = () => true;
+    io.readFile = async (p) => files[p];
+    assert.strictEqual(await valid(), "/tmp/mnt/mmcblk8p2/EQ Presets");
+    files["/sys/block/mmcblk8/device/type"] = "MMC\n";
+    await assert.rejects(valid, /boot SD/);
+    files["/sys/block/mmcblk8/device/type"] = "SD\n";
+    files["/sys/block/mmcblk8/mmcblk8p1/dev"] = "179:1";
+    await assert.rejects(valid, /boot SD/);
+  } finally {
+    ctx.DLZMOD_recReal = real;
+    io.readFile = read;
+  }
+});
+
 test("EQ import: staging preserves unrelated files and reports a failed flush after publication", async () => {
   const c = eqBrowser();
   const mine = path.join(c.dir, ".eq-upload.part");

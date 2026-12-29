@@ -252,6 +252,14 @@ async function main() {
   };
   try {
     const W = (await b.ready).web.port;
+    await check('the simulated SD disk has a matching root partition inside the sandbox', () => {
+      const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8').trim();
+      assert.strictEqual(read('sys/block/mmcblk0/device/type'), 'SD');
+      const id = read('sys/block/mmcblk0/mmcblk0p1/dev');
+      const fields = read('proc/self/mountinfo').split(' ');
+      assert.strictEqual(fields[2], id);
+      assert.strictEqual(fields[4], '/');
+    });
     await check('/__dev/model says the full-size and the extras', async () => {
       const x = JSON.parse((await request(W, { url: '/__dev/model' })).body);
       assert.strictEqual(x.model, 'full');

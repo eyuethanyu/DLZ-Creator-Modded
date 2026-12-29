@@ -34,7 +34,7 @@ async function DLZMOD_eqInputDir(root, mounts) {
     if (type.trim() !== "SD" || !mounted.split("\n").some((line) => {
       const fields = line.split(" ");
       return fields[4] === "/" && fields[2] === first.trim();
-    }) || path.resolve(root) !== root) throw Error("Use the data partition of the boot SD card.");
+    }) || path.posix.resolve(root) !== root) throw Error("Use the data partition of the boot SD card.");
   }
   return root + "/EQ Presets";
 }
