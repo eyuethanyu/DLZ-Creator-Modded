@@ -106,6 +106,59 @@ const check = (ok, what) => {
   if (!ok) fail = 1;
 };
 
+// The stock-file run is an audit of the real, compiled descriptors. Do not let a
+// synthetic shape match stand in for either graph. Filter only our private buffers
+// after proving that the only physical destinations are the explicit output gates.
+const oscBlocks = patched.blocks.filter((b) => /^dlzmodOsc/.test(b.buf));
+const oscSignals = ["sine", "pink", "white"].filter((s) => patched.vus["dlzmod.osc." + s]);
+if (oscSignals.length) {
+  const ctx = patched.ctx;
+  const pairs = ctx.DLZMOD_oscMap.pairs.map((jack) => jack.map((out) => out.name));
+  const firstOsc = patched.blocks.indexOf(oscBlocks[0]);
+  const firstLim = patched.blocks.findIndex((b) => b.p.vu === "dlzmodLimIn");
+  const lastTap = patched.blocks.reduce((last, b, i) => b.type === "CopyTo" ? i : last, -1);
+  const taps = oscBlocks.filter((b) => b.type === "GainWithLinMixTo");
+  check(taps.length === 2 * pairs.length && firstOsc < firstLim &&
+    patched.blocks.indexOf(taps[1]) < firstLim && patched.blocks.indexOf(taps[2]) > lastTap,
+  "oscillator: Main before its physical limiter, headphones after the digital sends");
+  check(oscBlocks.every((b) => ["SineGen", "StereoPlayer", "Clear", "GainWithLinMixTo"].includes(b.type)) &&
+    taps.every((b) => b.buf === "dlzmodOscOff" && b.p.src === "DLZMOD_oscSource(@dlzmod.osc)" &&
+      b.p.dest.startsWith("DLZMOD_oscDest(") && b.p.gain.startsWith("DLZMOD_oscLevel(")),
+  "oscillator: only private source blocks and the checked physical destinations");
+  const expected = nhpDestinations();
+  check(JSON.stringify(pairs) === JSON.stringify(expected), "oscillator: identified Main and physical headphone slots");
+  for (const signal of oscSignals) {
+    check(JSON.stringify(patched.vus["dlzmod.osc." + signal]) === JSON.stringify(["dlzmodLimIn"]),
+      "oscillator: capability for " + signal);
+    const wrong = [];
+    for (let outputs = 0; outputs < (1 << pairs.length); outputs++) {
+      const cmd = JSON.stringify({ signal, gain: -40, frequency: 1000, outputs });
+      const bind = (v) => vm.runInContext(v.replaceAll("@dlzmod.osc", JSON.stringify(cmd))
+        .replace(/@(m|a\.[0-3])\.(mix|mute)/g, "0"), ctx);
+      taps.forEach(({ p }, i) => {
+        const name = bind(p.dest).name;
+        const id = i >> 1;
+        const on = !!(outputs & (1 << id));
+        if (name !== (on ? expected[id][i % 2] : "dlzmodOscOff") || bind(p.mute) !== !on) wrong.push(outputs + "/" + i);
+      });
+    }
+    check(!wrong.length, "oscillator: all stereo output masks for " + signal + " " + wrong.slice(0, 3).join(" "));
+  }
+  patched.blocks = patched.blocks.filter((b) => !oscBlocks.includes(b));
+} else {
+  check(!oscBlocks.length, "oscillator: unrecognized graph silent, no private source or physical tap");
+}
+// Report the resolver's result for this exact firmware; an unavailable path
+// preserves stock but does not pass release acceptance for the oscillator.
+console.log("oscillator source capability: " + (oscSignals.join(", ") || "none"));
+function nhpDestinations() {
+  const count = new Set(stock.blocks.filter((b) => /@a\.\d+\.send2usb/.test(b.p.dest || ""))
+    .map((b) => b.p.dest)).size;
+  const outputs = count === 4 ? ["aout16", "aout20"] : ["cout0", "cout1"];
+  const names = Array.from({ length: count }, (_, n) => "aout" + (n * 4));
+  return [outputs, ...Array.from({ length: count / 2 }, (_, j) => names.slice(j * 2, j * 2 + 2))];
+}
+
 // #60 the headphones: solo on each headphone whose Hear Solo (a.N.dlzmodSolo) is on, where stock has
 // headphone 1 only, and each headphone's computer send on its own USB pair (2 + 2N, 3 + 2N), where
 // stock has all on USB 3/4 (usbOuts 2, 3). Only these two expressions change, so the blocks are
@@ -770,6 +823,7 @@ delete rest["smp.gain"];
 delete rest["dlzmod.lim"];
 check(JSON.stringify(rest["dlzmod.hp"]) === JSON.stringify(["dlzmodLimIn"]), "matched headphone output EQ advertised");
 delete rest["dlzmod.hp"];
+for (const signal of oscSignals) delete rest["dlzmod.osc." + signal];
 check(JSON.stringify(rest) === JSON.stringify(stock.vus), `Mackie's ${Object.keys(stock.vus).length} VU groups as they were`);
 
 checkEqBands();

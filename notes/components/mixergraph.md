@@ -210,3 +210,27 @@ headphone 1 and 2 mixes.
   dynamics blocks are cheap enough: the master's `Gate` and the limiter's `Compressor` (#59) are the
   first; measure on the device.
 - Candidates that are issues: reassigning faders (#23).
+
+## Oscillator (#14), host verification
+
+The graph extension uses the headphone mapping and the limiter's input meters to locate physical
+outputs. It requires the matching stock gain and mute bindings, distinct converters, a private
+Main copy and no further Main reader after its limiter. It inserts a private mono test signal into
+both sides of that copy before limiting. Each selected headphone gets the signal at the graph tail,
+after the digital sends and headphone correction. Each gate mirrors the jack's fader up to unity
+and its mute. The transient `dlzmod.osc` string selects a source, frequency, dB level and output
+mask (bit 0 Main, bits 1–4 headphones in order). Missing or invalid data, an unsupported source,
+no outputs or -80 dB disconnects all destinations. An advertised `dlzmod.osc.*` group reuses
+the limiter input meter [static].
+
+The descriptor shapes for a separately controlled 1 kHz, -20 dB censor generator and a stereo
+loop player are hypotheses [guess]. A matching graph would give the former a private frequency
+binding and the latter a private file in RAM (`/run/dlzmod-osc/noise.wav`, pink left, white right).
+Unknown shapes leave that source unavailable. `node --test tests/oscillator-graph.js` exercises
+synthetic shapes on the host. `tests/graph-check.js` reports which sources match each original
+firmware graph. A report of “none” means the feature is unavailable on that graph.
+
+Keep the device route disabled pending both stock graph checks, confirmation of native parameter
+units, dynamic buffer bindings, player isolation and restart behavior. Verify silent startup,
+smooth level changes and stop on control loss. Check every stereo selection against recordings,
+USB, NDI, Main followers, faders and mutes, and measure worst-case DSP headroom before release.
