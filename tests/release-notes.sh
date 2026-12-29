@@ -4,6 +4,8 @@
 # (no version tag, VERSION another one, no or an empty section, a bullet without a known prefix).
 # Offline, in a temporary folder; CI runs it.
 set -u
+# The first fixture checks the upstream fallback even in a fork's CI. The fork test sets its own repo.
+unset GITHUB_REPOSITORY
 REPO=$(cd "$(dirname "$0")/.." && pwd)
 T=$(mktemp -d)
 trap 'rm -rf "$T"' EXIT
