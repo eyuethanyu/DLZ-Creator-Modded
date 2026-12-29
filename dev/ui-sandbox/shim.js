@@ -428,6 +428,10 @@ http.Server.prototype.emit = function (event, req, res) {
       .replace('<script src="app.js">', FORCE_INT + '\n  <script src="app.js">')
       .replace('</head>', PANEL_ASPECT + '\n</head>');
     if (!/[?&]novu\b/.test(req.url)) html = html.replace('</body>', FAKE_VU + '\n</body>');
+    if (req.url === '/index.html?eqtrace') {
+      const script = '(' + require('./eq-trace').traceEq.toString() + ')($NET, Data)';
+      html = html.replace('</body>', () => '<script>' + script + '</script>\n</body>');
+    }
     res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
     res.end(html);
     return true;
