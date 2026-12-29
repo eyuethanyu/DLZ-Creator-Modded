@@ -22,7 +22,7 @@ backup the installer makes.
 
 **What you need**
 
-- A DLZ Creator XS or DLZ Creator on firmware 1.2.0 build 1731 (Settings â†’ About), a microSD card of
+- A DLZ Creator XS or DLZ Creator on firmware 1.2.0 build 1731 (Settings → About), a microSD card of
   16 GB or more and a card reader
 - Windows with Git Bash, Node.js 18 or later (the UI sandbox and the app and server mods' unit tests) and
   Chrome (sandbox screenshots; another Chromium with `CHROME=<path>`)
@@ -42,7 +42,7 @@ backup the installer makes.
   has it
 
 - For the release build only: Docker Desktop (`winget install Docker.DockerDesktop`) with WSL
-  integration for **Ubuntu** (Settings â†’ Resources â†’ WSL integration). It need not start with
+  integration for **Ubuntu** (Settings → Resources → WSL integration). It need not start with
   Windows ("Start Docker Desktop when you sign in" off): start it before a release build. The build
   runs in the pinned build environment (`install/release/buildenv/`), the same as GitHub's
 
@@ -216,7 +216,7 @@ The repo is public, so what goes into it is limited by what the project may publ
 | `ui-sandbox/fake-vu-live.js` | browser | Moving fake meter levels that follow the faders, loaded into the sandbox page by the shim (off with `/?novu`) |
 | `installer-shot.py` | WSL (Pillow) | Render an installer screen (`ui.py`) as a PNG, upright, as it will look on the mixer |
 | `installer-mockup.py` | WSL (Pillow) | Every screen of a real install as PNGs, an animated spinner and one overview sheet (look checks); `--no-sheet docs/images/install` renders the install guide's screens, `--check docs/images/install` says whether they are current, and fails when a progress line does not fit one row |
-| `brand.py` | WSL (Pillow) | The MODDED sticker as the README's image and the repo's social preview, and the browser tab's icon (`python3 dev/brand.py docs/images/brand`); the social preview is uploaded by hand under GitHub's Settings â†’ General |
+| `brand.py` | WSL (Pillow) | The MODDED sticker as the README's image and the repo's social preview, and the browser tab's icon (`python3 dev/brand.py docs/images/brand`); the social preview is uploaded by hand under GitHub's Settings → General |
 
 WSL setup: "Getting started" above.
 
@@ -454,7 +454,7 @@ Keep lasting knowledge in the notes and link to it from each issue.
 - **Life cycle** (board Status where available):
 
   ```
-  Todo â†’ Next Version â†’ In progress â†’ Fixed in main â†’ Released
+  Todo → Next Version → In progress → Fixed in main → Released
   ```
 
   Put planned work in "Next Version" and move it to "In progress" when work starts. Use
@@ -479,10 +479,10 @@ Keep lasting knowledge in the notes and link to it from each issue.
   positive and checks pass on the current head.
 - **On the mixer before the merge**: only for a PR that changes the mod or anything else that runs
   on the mixer (the app or server mod, `patch.py`, units, the updater, `install/**`); docs and DEV
-  PRs go straight from the review to the merge. Such a PR goes `/pr` â†’ `/code-review` â†’ fixes â†’
-  device review (`.claude/skills/device-review`, at the change's tier, on the PR's final diff) â†’ a
+  PRs go straight from the review to the merge. Such a PR goes `/pr` → `/code-review` → fixes →
+  device review (`.claude/skills/device-review`, at the change's tier, on the PR's final diff) → a
   drop-in of the PR branch on the dev card (`dev/push.sh`, "Dev card" above), where the maintainer
-  looks at it â†’ merge. A PR with several issues follows this process once. For each fix from
+  looks at it → merge. A PR with several issues follows this process once. For each fix from
   the device review or the drop-in, add a new commit and repeat the review and the drop-in.
   For full-install changes ("Dev card"), do the device review before the merge and test with
   the next dev install image.
@@ -512,7 +512,7 @@ Keep lasting knowledge in the notes and link to it from each issue.
      with its issue. Make any corrections by PR into `main` and repeat the build and tests.
   4. Immediately before tagging, run `bash .claude/skills/release-build/release.sh ready`.
      Require `READY` and verify the tested SHA still equals the fetched `origin/main` tip.
-     If `main` advances, review the new changes and repeat steps 2â€“4 on the new commit.
+     If `main` advances, review the new changes and repeat steps 2–4 on the new commit.
   5. The maintainer creates and pushes an annotated tag on the **tested main commit**.
      Confirm that `HEAD` is still the SHA recorded in step 2 and `VERSION` names the intended release.
 
@@ -585,7 +585,7 @@ Keep lasting knowledge in the notes and link to it from each issue.
   parser in `patch.py` puts a bullet without a prefix last instead of stopping, as a popup should).
   The README's "What the mod does" follows: it describes the current mod, so the PR
   that brings a new feature or stock fix puts it into its section there: one bullet per feature,
-  what the owner gets first, then where it is in italics (the Settings â†’ DLZ Creator Modded tab);
+  what the owner gets first, then where it is in italics (the Settings → DLZ Creator Modded tab);
   a stock fix as what no longer happens; no versions or internals (a new area gets a new section).
 - **Community**: questions, bug reports and support go through issues, with templates for a bug,
   a feature and help with an install (GitHub Discussions are off); anyone can file, the maintainer sets labels, milestones and board columns. Triage of a report:
