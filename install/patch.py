@@ -756,6 +756,7 @@ APP_PATCHES = [
         # Load Settings: the question on the mixer's own screen, and the answer to its Load
         '$NET.addCallback("DLZMOD_SETTINGS_ASK",(t=>DLZMOD_askSettings(t))),'
         '$NET.addCallback("DLZMOD_SETTINGS_RESULT",(t=>DLZMOD_settingsResult(t))),'
+        '$NET.addCallback("DLZMOD_EQ_IMPORT_RESULT",(t=>DLZMOD_eqFileResult(t))),'
         # the installer's backup on the card: its state, and Delete Backup's answer
         '$NET.addCallback("DLZMOD_BACKUP_STATE",(t=>DLZMOD_setBackupState(t))),'
         '$NET.addCallback("DLZMOD_BACKUP_RESULT",(t=>DLZMOD_backupResult(t))),'
@@ -1465,6 +1466,7 @@ SERVER_PATCHES = [
         # (dt: all values, yt: the mute buttons and held pads from a state, Qt: a pad's colour and light,
         # Et: the state save)
         'DLZMOD_SETTINGS_LOAD(e,t,a,i){DLZMOD_settingsLoad(e,i,(()=>ce("sd")),{live:{state:()=>dt,seed:yt,pad:Qt,save:()=>Et(!0)}})},'
+        'DLZMOD_EQ_IMPORT(e,t,a,i){DLZMOD_eqImportCommand(e,i,(()=>ce("sd")))},'
         # the installer's backup on the card: its state (anyone), Delete Backup (the mixer's own
         # screen only, DLZMOD_SCREEN_ONLY); ce("sd") is DLZDATA's mount point
         'DLZMOD_BACKUP(e,t,a,i){DLZMOD_backup(e,i,(()=>ce("sd")))},'

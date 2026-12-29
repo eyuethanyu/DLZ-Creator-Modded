@@ -1,4 +1,4 @@
-// The Mod page's panels (Screen, Meters, Colors, the Mod tab's Updates and Backup and Logs) and the
+// The Mod page's panels (Screen, Meters, Colors, the Mod tab's Updates and Settings and Logs) and the
 // row, switch and window helpers they share.
 
 // height of the Mod page's panels (see DLZMOD_settingsPage)
@@ -89,7 +89,7 @@ function DLZMOD_coloursPanel(parent, x, y, w) {
           if (!this.chosen) return;
           // on a light swatch the white edge needs a dark line inside to show
           if (DLZMOD_light(this.colors[0])) t.sRect("#000000", 2, 5, 5, sw - 10, swH - 10, 3);
-          t.drawText("✓", sw / 2, swH / 2 + 1, { color: DLZMOD_light(this.colors[0]) ? "#000000" : "#ffffff",
+          t.drawText("âœ“", sw / 2, swH / 2 + 1, { color: DLZMOD_light(this.colors[0]) ? "#000000" : "#ffffff",
             font: Font.font(600, "24pt"), align: "center", valign: "middle" });
         },
       });
@@ -260,12 +260,12 @@ function DLZMOD_aboutUpdatesCard(about, cw) {
   });
 }
 
-// the Backup and Logs card (right)
+// the Settings and Logs card (right)
 function DLZMOD_aboutLogsCard(about, w, cw) {
   return new Widget(about, {
     anchors: [w - cw, 0], size: [cw, DLZMOD_panelH()], bgColor: Color.bgDark,
     paint: function (t) {
-      DLZMOD_paintPanel(this, t, "Backup and Logs", Color.white, Font.font(500, "20pt"));
+      DLZMOD_paintPanel(this, t, "Settings and Logs", Color.white, Font.font(500, "20pt"));
       const max = this.w - 48;
       // the installer's backup on the card
       const [bkText, bkColor] = DLZMOD_backupRow();
@@ -274,10 +274,10 @@ function DLZMOD_aboutLogsCard(about, w, cw) {
         t.drawText("Copy it to a computer and keep it private", 24, 136,
           { color: "#888888", font: Font.font(500, "12pt"), align: "left", valign: "middle", max: max });
       }
-      DLZMOD_paintRow(t, 24, 248, DLZMOD_external() ? "Logs" : "Diagnostic Logging",
-        DLZMOD_external() ? "The card's logs, for a bug report" : "Logs every start in detail, for a fault",
+      DLZMOD_paintRow(t, 24, 248, DLZMOD_external() ? "Logs and EQ" : "Diagnostics and EQ",
+        DLZMOD_external() ? "Upload EQ files, then import on the mixer" : "Preview EQ files from the SD card",
         max);
-      t.drawText("Unofficial mod · github.com/Oulsen/DLZ-Creator-Modded", this.w / 2 | 0, this.h - 24,
+      t.drawText("Unofficial mod Â· github.com/Oulsen/DLZ-Creator-Modded", this.w / 2 | 0, this.h - 24,
         { color: "#666666", font: Font.font(500, "12pt"), align: "center", max: max });
     },
   });
@@ -328,9 +328,9 @@ function DLZMOD_aboutUpdateButtons(about, cw) {
   });
 }
 
-// the Backup and Logs card's buttons, set on the panel (about.bk, .diag, .logs)
+// the Settings and Logs card's buttons, set on the panel (about.bk, .diag, .logs)
 function DLZMOD_aboutLogButtons(about, cw) {
-  const R = about.right, full = cw - 48;
+  const R = about.right, full = cw - 48, half = (full - 12) / 2 | 0;
   // Delete Backup..., only on the mixer's own screen and while there is a backup to delete
   about.bk = new E1Button(R, {
     anchors: [24, 152], size: [full, 56], text: "Delete Backup...", visible: false,
@@ -342,16 +342,19 @@ function DLZMOD_aboutLogButtons(about, cw) {
   // Diagnostic Logging on or off (the mixer's own screen; the server takes it from there
   // only), its state on the button; in a browser the logs to download instead
   about.diag = new E1Button(R, {
-    anchors: [24, 280], size: [full, 56], text: DLZMOD_diagLabel(),
+    anchors: [24, 280], size: [half, 56], textStyle: { font: Font.font(500, "13pt") }, text: DLZMOD_diagLabel(),
     visible: !DLZMOD_external(), onPress: () => DLZMOD_askDiag(),
   });
   about.logs = new E1Button(R, {
-    anchors: [24, 280], size: [full, 56], text: "Download Logs...",
+    anchors: [24, 280], size: [half, 56], text: "Download Logs...",
     visible: DLZMOD_external(), onPress: () => DLZMOD_downloadLogs(),
   });
-  // the mixer's settings as a file and back, in a browser (Load only prepares them: the mixer's own
-  // screen confirms); where Delete Backup is on the screen
-  const half = (full - 12) / 2 | 0;
+  about.eqImport = new E1Button(R, {
+    anchors: [24 + half + 12, 280], size: [half, 56], textStyle: { font: Font.font(500, "13pt") },
+    text: DLZMOD_external() ? "Upload EQ Presets..." : "Import EQ Presets...",
+    onPress: () => DLZMOD_external() ? DLZMOD_eqPick() : DLZMOD_eqFilesOpen(),
+  });
+  // Settings transfer takes the place of Delete Backup in a browser.
   about.dlSettings = new E1Button(R, {
     anchors: [24, 152], size: [half, 56], text: "Download Settings...",
     visible: DLZMOD_external(), onPress: () => DLZMOD_downloadSettings(),

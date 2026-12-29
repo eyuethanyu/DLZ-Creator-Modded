@@ -119,6 +119,12 @@ below. Most start as stock: turn on what you want; the few that are on from the 
 
 ### Headphones
 
+- Import up to ten active bell filters from a Squiglink parametric text export. Put the file in
+  `EQ Presets` on DLZDATA or choose *Upload EQ Presets* on a paired browser's Mod tab. On the
+  mixer, open *Mod → Import EQ Presets*, select a file and destination, and check the preview.
+  Shorten long headphone names to 18 characters. You can rename, skip, or confirm replacement.
+  Headphone slots can store a preamp between −30 and 0 dB. Channel and master presets need your
+  confirmation to omit a nonzero preamp. Recall the saved preset when you want to hear it.
 - Set the stereo ten-band EQ for each headphone, with a preamp, bypass and four named profiles
   per jack *(headphone page, EQ)*
 - Choose per headphone whether it hears solo *(headphone page, Hear Solo)*

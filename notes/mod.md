@@ -6,6 +6,15 @@ Updates and releases: [updates.md](updates.md). The installer that builds the ca
 [installer.md](installer.md). Mackie's own behaviour: [architecture.md](architecture.md),
 [system.md](system.md) and `components/`. Confidence tags: see [architecture.md](architecture.md).
 
+### EQ imports [static, #13]
+
+The paired browser stages bounded files in DLZDATA/EQ Presets. The screen alone can authorize
+a save. The hub re-reads both ends and compares the preview token before writing. Channel and
+master share the user EQ folder. Headphone imports write one named slot, preserving
+the live profile. The ten relative band names come from the recall and reset hooks. Check a real
+user preset, stock list refresh and same-name recall after restart on both models before release.
+The host tests cover parsing, confirmation, disk readback and rollback.
+
 Where it lives: `install/card-core.sh` builds the card (used by the installer, `build-sd.sh` and the
 update package), `install/apply-mod.sh` places the mod's files (shared with the drop-in update),
 `install/patch.py` patches `server.js`, `app.js` and the XS audio graph (`mixergraph-dlzlite.js`) by

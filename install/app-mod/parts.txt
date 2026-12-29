@@ -20,6 +20,8 @@ dlzmod-bluetooth.js
 dlzmod-updates.js
 # Download Settings and Load Settings, and the question for an uploaded settings file
 dlzmod-settingsfile.js
+# Preset files from the card or a paired browser, with confirmation on the mixer
+dlzmod-eq-import.js
 # the Mod page: its frame, sub-tabs and popup repaint
 dlzmod-settings.js
 # Knobs / Faders: which level each control moves
