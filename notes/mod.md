@@ -290,6 +290,10 @@ to reserved EQ keys and new snapshot recalls during the transition. An earlier s
 finishing late skips those keys. A failed fade back up defers saving until a count or Apply
 retry verifies the levels on every affected jack.
 
+[static] The hub clamps the selection before publishing the count. Each screen rebinds
+its controls without writing the new limit back. The mixer screen uses TCP on port 89 and the
+encoder uses local socket.io. Host tests replay a stale TCP centre after the first raw step.
+
 [static] On the full-size the hub keeps both the old encoder location and the new upper
 stop during a count reduction. It recognizes a backward click from either centre and ignores
 late echoes of the clamp. The XS uses the same band picker and has no fifth selector knob.

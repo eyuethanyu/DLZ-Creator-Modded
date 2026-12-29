@@ -86,7 +86,11 @@ function DLZMOD_ctlLedOf(ch, what, get, idle) {
 // the same message, two knobs that swapped, wins over its old value).
 function DLZMOD_ctlRemap(msg, conn, get = globalThis.getDataKey, lite = globalThis.isDLZLite) {
   try {
-    if (!msg || typeof msg !== "object" || !DLZMOD_ctlLocalSio(conn)) return;
+    if (!msg || typeof msg !== "object") return;
+    if (!DLZMOD_ctlLocalSio(conn)) {
+      if (Number.isFinite(msg.eqBand) && DLZMOD_eqScreenEcho(msg.eqBand, conn, get)) delete msg.eqBand;
+      return;
+    }
     if (Number.isFinite(msg.eqBand)) DLZMOD_eqTurn(msg, get);
     const { moved, back, olds } = DLZMOD_ctlRemapTake(msg, get, !!lite);
     for (const key of olds) if (!(key in back) && get(key) !== undefined) back[key] = get(key);
@@ -124,17 +128,33 @@ function DLZMOD_eqDirection(value, dial) {
   return Math.sign(value - dial.at);
 }
 
-// A clamp from the screen can arrive before the encoder receives its new centre.
-// Remember both possible starting points until the first step identifies its source.
-function DLZMOD_eqLimitChange(count, get) {
+// The screen and faderlink use different connections. Publish a valid hub position before
+// changing the count so both screens only read the clamp. The next raw report can still
+// start from the previous position until the encoder receives the new centre.
+function DLZMOD_eqLimitChange(count, get, set) {
   const at = get("eqBand");
-  const stop = 0.1625 + (count - 1) * 0.075;
-  if (!Number.isFinite(at) || at <= stop + 0.0001) return;
-  if (!DLZMOD_eqDial || Math.abs(at - DLZMOD_eqDial.at) > 0.0001) {
-    DLZMOD_eqDial = { at, raw: at, sent: [] };
-  }
-  DLZMOD_eqDial.stop = stop;
-  DLZMOD_eqDial.clamp = [stop, at];
+  const stop = 0.1625 + (DLZMOD_eqCount(count) - 1) * 0.075;
+  if (at === undefined || (Number.isFinite(at) && at >= 0 && at <= stop + 0.0001)) return;
+  const target = Number.isFinite(at) && at > stop ? stop : 0.1625;
+  const old = Number.isFinite(at) ? at : target;
+  const d = DLZMOD_eqDial;
+  const prior = d && Math.abs(old - d.at) < 0.0001 ? d : { raw: old, sent: [] };
+  set("eqBand", target);
+  const applied = get("eqBand");
+  if (!Number.isFinite(applied) || Math.abs(applied - target) > 0.0001) throw new Error("EQ selection not applied");
+  DLZMOD_eqDial = { at: target, raw: prior.raw, clamp: [target, old],
+    sent: [target, old, ...prior.sent].slice(0, 10), screen: target, until: Date.now() + 500 };
+}
+
+// The local TCP screen can still have a notification queued as the fifth knob turns.
+// Consume one duplicate clamp, never a fresh touch on a different band or a remote tap.
+function DLZMOD_eqScreenEcho(value, hub, get) {
+  const d = DLZMOD_eqDial;
+  if (!d || !hub || !hub.send) return false;
+  if (hub.send.dlzmodLocal !== true || Math.abs(d.screen - value) >= 0.0001) return false;
+  if (!Number.isFinite(d.screen) || Date.now() > d.until) return false;
+  delete d.screen;
+  return Math.abs(get("eqBand") - d.at) < 0.0001;
 }
 
 function DLZMOD_eqCount(value) {
@@ -147,13 +167,6 @@ function DLZMOD_eqTurn(msg, get) {
   const limit = DLZMOD_eqCount(get("dlzmod.eqBands"));
   const at = get("eqBand");
   if (!Number.isFinite(at)) return;
-  if (DLZMOD_eqDial && Math.abs(at - DLZMOD_eqDial.at) > 0.0001 &&
-      Math.abs(at - DLZMOD_eqDial.stop) < 0.0001) {
-    const d = DLZMOD_eqDial;
-    d.sent = [at, d.at, ...d.sent].slice(0, 10);
-    d.at = at;
-    delete d.stop;
-  }
   if (!DLZMOD_eqDial || Math.abs(at - DLZMOD_eqDial.at) > 0.0001) {
     DLZMOD_eqDial = { at, raw: at, sent: [] };
   }
@@ -348,6 +361,7 @@ function DLZMOD_buttonOut(msg, conn, get = globalThis.getDataKey) {
 const DLZMOD_KNOB_KEYS = ["a.0.pan", "a.1.pan", "f.0.pan", "f.1.pan"];
 const DLZMOD_KNOB_STEP = 0.0125;
 function DLZMOD_knobCatch(key, value, hub, get = globalThis.getDataKey, set = globalThis.setDataKey) {
+  if (key === "eqBand") return value > 0.1626 + (DLZMOD_eqCount(get("dlzmod.eqBands")) - 1) * 0.075;
   if (key === "dlzmod.eqBands") return DLZMOD_hpCountEdit(value, get, set);
   const s = (DLZMOD_knobCatchState = DLZMOD_knobCatchState || DLZMOD_KNOB_KEYS.map(() => ({ at: 0.5, was: null })));
   const taken = /^K\.([0-3])\.key$/.exec(key);

@@ -33,6 +33,7 @@ function DLZMOD_hpStart(get = globalThis.getDataKey, set = globalThis.setDataKey
   if (typeof get !== "function" || typeof set !== "function") return;
   const count = get("dlzmod.eqBands");
   if (DLZMOD_eqCount(count) !== count) set("dlzmod.eqBands", 10);
+  DLZMOD_eqLimitChange(DLZMOD_eqCount(count), get, set);
   for (let i = 0; i < 4; i++) {
     const key = "dlzmod.hp." + i + ".fade";
     if (get(key)) set(key, 0);
@@ -238,12 +239,13 @@ function DLZMOD_hpSwitch(job, get, set) {
   if (job.jacks.some((base) => get(base + "fade") !== -90)) throw new Error("headphone fade failed");
   const before = DLZMOD_eqCount(get("dlzmod.eqBands"));
   const change = () => {
-    DLZMOD_eqLimitChange(job.count, get);
+    DLZMOD_eqLimitChange(job.count, get, set);
     set("dlzmod.eqBands", job.count);
     if (get("dlzmod.eqBands") !== job.count) throw new Error("EQ count not applied");
   };
   const touched = ["dlzmod.eqBands", ...Object.keys(job.edits)];
-  job.original = Object.fromEntries(touched.map((k) => [k, get(k)]));
+  // Values touched by an incomplete rollback are not a safe baseline for a later import.
+  job.original = Object.assign(Object.fromEntries(touched.map((k) => [k, get(k)])), DLZMOD_hpUnsettled);
   if (job.count < before) change();
   DLZMOD_hpBind(job.edits, get, set);
   if (job.count > before) change();
@@ -262,6 +264,7 @@ function DLZMOD_hpUndo(job, get, set) {
   else keys.push(key);
   for (const k of keys) {
     try {
+      if (k === key && get(k) !== old[k]) DLZMOD_eqLimitChange(old[k], get, set);
       if (get(k) !== old[k]) set(k, old[k]);
       if (get(k) !== old[k]) return false;
     } catch (err) {
@@ -275,7 +278,7 @@ function DLZMOD_hpUndo(job, get, set) {
 function DLZMOD_hpComplete(job, success) {
   DLZMOD_hpBatch = null;
   if (success) DLZMOD_hpUnsettled = null;
-  else if (job.unresolved && !DLZMOD_hpUnsettled) DLZMOD_hpUnsettled = job.original || {};
+  else if (job.unresolved) DLZMOD_hpUnsettled = Object.assign({}, job.original, DLZMOD_hpUnsettled);
   for (const done of job.finish) done(success);
 }
 
@@ -301,7 +304,7 @@ function DLZMOD_hpTogetherRamp(job, get, set, later) {
       DLZMOD_hpComplete(job, !recovering);
     } catch (e) {
       console.error("dlzmod: shared EQ change:", e.message);
-      if (recovering || DLZMOD_hpUnsettled || !DLZMOD_hpUndo(job, get, set)) {
+      if (recovering || !DLZMOD_hpUndo(job, get, set) || DLZMOD_hpUnsettled) {
         job.unresolved = true;
         return DLZMOD_hpComplete(job, false);
       }

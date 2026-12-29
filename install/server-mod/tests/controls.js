@@ -440,7 +440,7 @@ test("full-size EQ dial: the encoder can still be at B10 when the screen clamps 
       const get = (k) => state[k], set = (k, v) => { state[k] = v; };
       assert.ok(ctx.DLZMOD_knobCatch(count, n, {}, get, set));
       const stop = centre(n);
-      if (first !== "before-screen") state.eqBand = stop;
+      assert.strictEqual(state.eqBand, stop, "the hub clamps without waiting for a screen");
       assert.strictEqual(state[count], n);
       const msg = { eqBand: first !== "after" ? 0.6542 : Math.max(0.1333, stop - 0.1833) };
       ctx.DLZMOD_eqTurn(msg, get);
@@ -455,6 +455,56 @@ test("full-size EQ dial: the encoder can still be at B10 when the screen clamps 
       ctx.DLZMOD_eqTurn(back, get);
       assert.strictEqual(back.eqBand, centre(n - 2));
     }
+  }
+  ctx.DLZMOD_eqDial = null;
+});
+
+test("shared EQ hub: TCP screen and local socket.io feedback cannot overwrite the first reverse step", () => {
+  const eq = "eqBand", count = "dlzmod.eqBands";
+  const centre = (n) => 0.1625 + 0.075 * (n - 1);
+  const sio = { send: { dlzmodLocal: true, dlzmodSio: true } };
+  const tcp = { send: { dlzmodLocal: true } }, browser = { send: { dlzmodPaired: true } };
+  const state = {}, writes = [];
+  const get = (k) => state[k], set = (k, v) => { state[k] = v; writes.push([k, v]); };
+  function deliver(hub, msg, lite) {
+    ctx.DLZMOD_ctlRemap(msg, hub, get, lite);
+    for (const [k, v] of Object.entries(msg)) {
+      if (!ctx.DLZMOD_keyAllowed(k, v, hub.send) || ctx.DLZMOD_knobCatch(k, v, hub, get, set)) delete msg[k];
+      else set(k, v);
+    }
+    return msg;
+  }
+  for (const lite of [false, true]) for (let n = 3; n <= 9; n++) {
+    ctx.DLZMOD_eqDial = null;
+    Object.assign(state, { [count]: 10, [eq]: centre(10) });
+    writes.length = 0;
+    deliver(browser, { [count]: n }, lite);
+    assert.deepStrictEqual(writes, [[eq, centre(n)], [count, n]]);
+    deliver(sio, { [eq]: 0.6542 }, lite);
+    assert.strictEqual(state[eq], centre(n - 1));
+    const echo = deliver(tcp, { [eq]: centre(n), "i.0.mute": 1 }, lite);
+    assert.deepStrictEqual(echo, { "i.0.mute": 1 });
+    assert.strictEqual(state[eq], centre(n - 1));
+    assert.deepStrictEqual(deliver(sio, { [eq]: centre(n) }, lite), {});
+    assert.deepStrictEqual(deliver(sio, { [eq]: centre(10) }, lite), {});
+    deliver(sio, { [eq]: 0.4709 }, lite);
+    assert.strictEqual(state[eq], centre(n - 2));
+    deliver(tcp, { [eq]: centre(n) }, lite);
+    assert.strictEqual(state[eq], centre(n), "a fresh touch is accepted");
+    deliver(browser, { [eq]: centre(1) }, lite);
+    assert.strictEqual(state[eq], centre(1));
+    deliver(tcp, { [eq]: centre(10) }, lite);
+    assert.strictEqual(state[eq], centre(1), "old touch cannot select a newly hidden band");
+  }
+  ctx.DLZMOD_eqDial = null;
+});
+
+test("EQ startup: a damaged preference defaults to ten and high selections clamp without a screen", () => {
+  for (const count of [3, 6, 10, 1, 11, null, "5", NaN, undefined]) {
+    const state = { "dlzmod.eqBands": count, eqBand: 0.8375 };
+    ctx.DLZMOD_hpStart((k) => state[k], (k, v) => { state[k] = v; });
+    assert.strictEqual(state["dlzmod.eqBands"], ctx.DLZMOD_eqCount(count));
+    assert.ok(Math.abs(state.eqBand - (0.1625 + (state["dlzmod.eqBands"] - 1) * 0.075)) < 0.0001);
   }
   ctx.DLZMOD_eqDial = null;
 });

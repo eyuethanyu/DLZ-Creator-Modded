@@ -41,7 +41,6 @@ function DLZMOD_rtaShown(page, on) {
   if (on) {
     DLZMOD_rtaState.page = page;
     DLZMOD_eqView(page, DLZMOD_eqCount());
-    DLZMOD_eqClamp();
     const eq = page.eq;
     if (eq) {
       eq.rtaOverlay = false;

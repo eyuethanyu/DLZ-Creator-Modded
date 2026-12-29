@@ -405,3 +405,49 @@ test("EQ recall: a failed fade-in blocks saving and permits both same-count and 
     assert.strictEqual(ctx.DLZMOD_saveDeferred(), false);
   }
 });
+
+test("EQ recovery: a second failed recall retains new safe strip and jack baselines for retry", async () => {
+  const key = "dlzmod.eqBands", base = "dlzmod.hp.0.", live = base + "live", fade = base + "fade";
+  const gain = "m.eq.b10.gain", slot = base + "1";
+  const profile = (db) => JSON.stringify([1, -20, ...Array(9).fill([500, 0, 1]).flat(), 1000, db, 1]);
+  for (const filter of [gain, live]) {
+    const state = { [key]: 3, [live]: profile(0), [gain]: 0, [fade]: 0, [slot]: "" };
+    const timers = [], writes = [];
+    const later = (fn) => timers.push(fn), io = { state: () => state };
+    const set = (k, v) => { state[k] = v; writes.push({ ...state }); };
+    const drain = () => { while (timers.length) timers.shift()(); };
+    const apply = ctx.DLZMOD_hpRestore(io, { [key]: 10 }, (k, v) => {
+      if (k === fade && state[key] === 10 && v === -60) throw new Error("fade failure");
+      set(k, v);
+    }, later);
+    drain();
+    await assert.rejects(apply, /headphone EQ change failed/);
+    assert.ok(ctx.DLZMOD_saveDeferred());
+    const boost = filter === gain ? 15 : profile(6);
+    const imported = { [key]: 3 };
+    if (filter === live) imported[live] = boost;
+    imported[slot] = JSON.stringify(["Late", JSON.parse(profile(1))]);
+    const strips = filter === gain ? { [gain]: boost } : {};
+    const error = ctx.DLZMOD_hpRestore(io, imported, (k, v) => {
+      if (k === slot || (k === filter && v !== boost)) throw new Error("slot or rollback failure");
+      set(k, v);
+    }, later, strips);
+    drain();
+    await assert.rejects(error, /headphone EQ change failed/);
+    assert.ok(ctx.DLZMOD_saveDeferred());
+    assert.strictEqual(state[fade], -90);
+    assert.strictEqual(state[key], 3, "count after " + filter + " failed");
+    assert.strictEqual(state[filter], boost, "the rollback write was refused");
+    assert.ok(ctx.DLZMOD_hpCountEdit(10, (k) => state[k], set, later));
+    drain();
+    assert.strictEqual(state[key], 10);
+    assert.strictEqual(state[fade], 0);
+    assert.strictEqual(state[slot], "");
+    assert.strictEqual(ctx.DLZMOD_saveDeferred(), false);
+    for (const step of writes) {
+      if (step[key] !== 10) continue;
+      assert.strictEqual(step[gain], 0);
+      assert.strictEqual(step[live], profile(0));
+    }
+  }
+});

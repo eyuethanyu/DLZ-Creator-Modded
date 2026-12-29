@@ -90,23 +90,12 @@ function DLZMOD_eqPrefix(page, prefix) {
   }
 }
 
-// Faderlink's next click is relative to its last received position. Clamp the hub as well
-// as the displayed index so the first click back moves a band even after a change by browser.
-function DLZMOD_eqClamp() {
-  const count = DLZMOD_eqCount();
-  if (count === 10 || DLZMOD_external()) return;
-  const at = Data.get("eqBand");
-  const stop = DLZMOD_eqPosition(count);
-  if (Number.isFinite(at) && at > stop + 0.0001) Data.set("eqBand", stop);
-}
-
 function DLZMOD_eqChanged(page) {
   const count = DLZMOD_eqCount();
   if (page.dlzmodEqPick) page.dlzmodEqPick.text = "EQ  1-" + count;
   if (page.dlzmodChoices) page.dlzmodChoices.close();
   if (DLZMOD_rtaState.page === page) {
     DLZMOD_eqView(page, count);
-    DLZMOD_eqClamp();
     if (typeof page.syncBandSelection === "function") page.syncBandSelection(true);
     page.sync(true);
     page.update();

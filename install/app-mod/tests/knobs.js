@@ -135,7 +135,7 @@ test("EQ: live count clips the curve and touch list, clamps controls and retains
     Data.data.eqBand = bands[10].position;
     Data.data["dlzmod.eqBands"] = n;
     ctx.DLZMOD_eqChanged(page);
-    assert.strictEqual(Data.get("eqBand"), pos(n));
+    assert.strictEqual(Data.get("eqBand"), bands[10].position, "a repaint sends no stale clamp to the hub");
     assert.strictEqual(page.drawn, n + 1, "including the high-pass");
     assert.strictEqual(page.knob, bands[n]);
     page.eq.setPrefix = function (prefix) { this.bands.forEach((b) => { b.prefix = prefix; }); };
