@@ -32,9 +32,10 @@ function DLZMOD_isLocal(address) {
 //   only from the mixer's own screen, always (also not paired devices)
 // - for everyone: preset folders only Mackie's own, names only plain names (no folder in them)
 // - from other devices: a track to play only from the SD card or the USB stick
-const DLZMOD_SCREEN_ONLY = ["MEDIA_DELETE", "MEDIA_RENAME", "PRESET_DELETE", "PRESET_RENAME", "SNAP_DELETE",
-  "SNAP_RENAME", "SAMPLE_LOAD", "SAMPLE_PREVIEW_START", "FORMAT_USB", "FACTORY_RESET", "RESET", "RESTART_GUI",
-  "DLZMOD_UPDATE_APPROVE", "DLZMOD_UPDATE_REVERT", "DLZMOD_BACKUP_DELETE", "DLZMOD_BT_NAME_SET", "DLZMOD_SETTINGS_LOAD"];
+const DLZMOD_SCREEN_ONLY = ["DLZMOD_OSC", "MEDIA_DELETE", "MEDIA_RENAME", "PRESET_DELETE", "PRESET_RENAME",
+  "SNAP_DELETE", "SNAP_RENAME", "SAMPLE_LOAD", "SAMPLE_PREVIEW_START", "FORMAT_USB", "FACTORY_RESET", "RESET",
+  "RESTART_GUI", "DLZMOD_UPDATE_APPROVE", "DLZMOD_UPDATE_REVERT", "DLZMOD_BACKUP_DELETE", "DLZMOD_BT_NAME_SET",
+  "DLZMOD_SETTINGS_LOAD"];
 const DLZMOD_PAIRED_FILES = ["MEDIA_DELETE", "MEDIA_RENAME", "PRESET_DELETE", "PRESET_RENAME", "SNAP_DELETE", "SNAP_RENAME"];
 // server.js's recordings folders (full-size, XS), on the SD card and the USB stick
 const DLZMOD_REC_DIRS = ["DLZ_Creator_Recordings", "DLZ_Creator_XS_Recordings"];
@@ -139,7 +140,7 @@ function DLZMOD_isTrackName(key) {
 function DLZMOD_keyRefusal(key, value, local) {
   if (key === "__proto__" || key === "constructor" || key === "prototype") return "reserved name";
   // whether the mixer sleeps is the server's to say (DLZMOD_sleepSet), from no client
-  if (/^dlzmod\.(sleep$|hp\.)/.test(key)) return "the server's own";
+  if (/^dlzmod\.(sleep$|osc$|hp\.)/.test(key)) return "the server's own";
   if (!local && /(^|\.)(file|recFile|currentFileName)$/i.test(key)) return "a file name from another device";
   if (!local && (key === "lock" || /^dlzmod\.(theme|bgColor|faderColor|rta)$/.test(key))) {
     return "only from the mixer's own screen";

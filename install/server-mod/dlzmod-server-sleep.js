@@ -111,6 +111,7 @@ function DLZMOD_sleepSet(on, get = globalThis.getDataKey, set = globalThis.setDa
   s.last = DLZMOD_monoNow();
   if (s.on === !!on) return;
   if (on && !DLZMOD_ctlFader) return console.error("dlzmod: sleep: no control surface connected, staying awake");
+  if (on && DLZMOD_oscHub) DLZMOD_oscHalt(DLZMOD_oscHub);
   s.on = !!on;
   console.log("dlzmod: sleep:", s.on ? "asleep" : "awake");
   DLZMOD_sleepBacklight(s.on, write);
