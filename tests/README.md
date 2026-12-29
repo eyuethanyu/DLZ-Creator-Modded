@@ -88,6 +88,39 @@ checks, the sandbox and the device review. Say why before starting a rehearsal.
 `update-checks.sh` in WSL, where the default user is root: as `nobody`, from the repo root:
 `setpriv --reuid=65534 --regid=65534 --clear-groups env HOME=/tmp bash tests/update-checks.sh`.
 
+## Investigate an EQ replacement in the PC sandbox
+
+Use a disposable sandbox checkout with an authorized local copy of the mixer software.
+The normal UI saves into that copy. The trace sends no commands and the disk check only reads.
+Leave the mixer disconnected. Follow the [sandbox guide](../.claude/skills/ui-sandbox/SKILL.md) for
+start, model switch and stop. Check the full-size first, then XS. The first full-size start copies
+the XS folder, including any test presets.
+
+1. Choose a model on the dev page. Open http://127.0.0.1/index.html?eqtrace in a separate tab.
+   In its browser console look for `[EQTest]`. The regular page omits these hooks.
+   Run `node dev/ui-sandbox/eq-trace.js full` in the same checkout (use `xs` for XS).
+   Start with an unused **EQTest** name in the user and factory lists. If it already exists, use a
+   clean sandbox copy.
+2. On channel 1 set EQ band 1 to 0 dB. Save a new user EQ preset **EQTest**. Look for
+   `PRESET_WRITE` with 0 dB. After the save returns, run the disk check again. Expect one file at 0 dB.
+3. Set band 1 to +6 dB. Cancel a replacement and check that the file still reads 0 dB.
+   Then confirm a replacement. Expect a second write with +6 dB and one file at +6 dB.
+4. Set the live band to −3 dB. Recall the user entry. Check the list for duplicates. Expect +6 dB in
+   the `PRESET_READ` reply, `apply` and the control. Stop and restart the sandbox with the same
+   model, then repeat the disk check and recall. Check a factory entry separately by recalling it.
+
+Record the first difference locally. A missing second write points to the save dialog if the first
+command was visible. Compare the command's gain to the edited value. A matching command with stale
+disk contents points to the writer. Fresh disk contents with a stale reply suggest read selection or
+caching. Compare the reply with the values reaching `Data.apply` and with the control to narrow
+down recall. **[guess]** The command observer assumes an EQ argument with `type`, `name` and
+`data`, an optional callback, and a flat `b1.gain` in dB. If a stage is missing even on the first
+save or recall, check those fields in the private copy before drawing conclusions.
+
+Share only the model, build, step, entry count, test gains and success or failure.
+Keep presets, console dumps, raw frames and private bundles local. The sandbox tests the mod's
+patched UI and server. The untouched firmware and persistence across a real reboot need separate checks.
+
 ## Typical runs
 
 ```bash
