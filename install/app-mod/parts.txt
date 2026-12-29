@@ -22,6 +22,8 @@ dlzmod-updates.js
 dlzmod-settingsfile.js
 # the Mod page: its frame, sub-tabs and popup repaint
 dlzmod-settings.js
+# local signal generator and its controls
+dlzmod-oscillator.js
 # Knobs / Faders: which level each control moves
 dlzmod-controls.js
 # the Mod page's panels: Screen, Colours, Meters, About

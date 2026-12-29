@@ -94,6 +94,9 @@ function DLZMOD_buttonRow(page, x) {
 // Settings' knob panel (patch.py): Mackie's three brightness knobs, and the fourth, unused there, on
 // Button Brightness in their style, through the stand-in (DLZMOD_knobs)
 function DLZMOD_brightKnobs(list) {
+  // PageSettings refreshes its own panel after showing the tab that was open on exit.
+  const page = DLZMOD_page();
+  if (page && page.osc && page.osc.session && page.osc.globalVisible()) return page.osc.session.knobs;
   if (!Array.isArray(list) || list.length !== 3) return list;
   DLZMOD_initKeys();
   const key = "dlzmod.button";

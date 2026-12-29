@@ -279,7 +279,7 @@ test("release: a dot on the Mod tab while a new version is out that the Mod page
     pg.tabs[0].onToggleON();   // on another sub-tab
     ctx.DLZMOD_setRelease(REL);
     assert.ok(dots().every((v) => v), "a new version: shown");
-    pg.tabs[5].onToggleON();   // the Mod page shows it
+    pg.tabs[6].onToggleON();   // the Mod page shows it
     assert.deepStrictEqual(ui.sets.at(-1), ["dlzmod.updateSeen", "v0.5.1"]);
     assert.ok(dots().every((v) => !v), "seen: gone");
     pg.tabs[0].onToggleON();

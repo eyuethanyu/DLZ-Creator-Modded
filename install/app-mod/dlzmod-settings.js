@@ -45,7 +45,7 @@ function DLZMOD_pagePoll(page) {
 // the Settings area with 12 px margins: the knob panel leaves Settings 938 x 464 below the tab bar
 // with the header shown (measured in the sandbox), so 914 x 440; with the header hidden Mackie's
 // centring (anchors) splits the extra 30 px above and below. Sub-tabs in the style of Settings' own
-// tab bar sit above one of six pages of panels. glesgui only has Proxima Nova Light/Regular/Semibold:
+// tab bar sit above one of seven pages of panels. glesgui only has Proxima Nova Light/Regular/Semibold:
 // use font weights 300-600.
 function DLZMOD_settingsPage(parent, y) {
   DLZMOD_initKeys();
@@ -57,6 +57,7 @@ function DLZMOD_settingsPage(parent, y) {
   Data.regWidget("dlzmod.spectrum", DLZMOD_rtaSwitched);
   Data.regWidget("dlzmod.rta", DLZMOD_rtaChanged);
   Data.regWidget("dlzmod.updateSeen", DLZMOD_syncDots);
+  Data.regWidget("dlzmod.sleep", DLZMOD_oscReconnect);
   const top = 44 + 8;   // sub-tabs (44) and a gap, then the panels
   return new Widget(parent, {
     anchors: [0, y, null, null, true, true],
@@ -65,12 +66,12 @@ function DLZMOD_settingsPage(parent, y) {
     paint: function () {},   // only the tabs and panels, the page's black between them
     _constructor: function () {
       this.sub = 0;
-      // in a browser no Network and Remote: only the mixer's own screen changes those (the server
-      // refuses them from other devices)
-      const names = ["Display", "Colors", "Time", "Network", "Remote", "Mod"];
-      const shown = DLZMOD_external() ? [0, 1, 2, 5] : [0, 1, 2, 3, 4, 5];
+      // Network, Remote and Oscillator are local. Keep the Mod page's id when moving its button.
+      const names = ["Display", "Colors", "Time", "Network", "Remote", "Mod", "Oscillator"];
+      const shown = DLZMOD_external() ? [0, 1, 2, 5] : [0, 1, 2, 3, 4, 6, 5];
+      const pitch = DLZMOD_external() ? 153 : 131;
       this.tabs = shown.map((i, k) => new ToggleButton(this, {
-        anchors: [k * 153, 0], w: 149, h: 44, text: names[i], opaque: false,
+        anchors: [k * pitch, 0], w: k === 6 ? 914 - k * pitch : pitch - 4, h: 44, text: names[i], opaque: false,
         colors: [Color.buttonBg, DLZMOD_accent()], textColor: Color.subNavButtonText, textColorON: Color.black,
         textStyle: { align: "left", valign: "middle", x: 7, y: 23, offsetX: 0, offsetY: 0, font: Font.font(600, "18px") },
         onToggleON: () => this.setSub(i), getVal: () => this.sub === i,
@@ -82,16 +83,20 @@ function DLZMOD_settingsPage(parent, y) {
       this.time = DLZMOD_timePanel(this, 0, top, 914);
       this.network = DLZMOD_networkPanel(this, 0, top, 914);
       this.pair = DLZMOD_pairPanel(this, 0, top, 914);
+      this.osc = DLZMOD_external() ? null : DLZMOD_oscPanel(this, top, 914);
       this.about = DLZMOD_aboutPanel(this, 0, top, 914);
       this.groups = [[this.screen, this.meters], [this.colours], [this.time], [this.network], [this.pair],
-        [this.about]];
+        [this.about], this.osc ? [this.osc] : []];
       this.setSub(0);
       setInterval(() => DLZMOD_pagePoll(this), 3000);
     },
     setSub: function (i) {
+      if (i === 6 && !this.osc) return;
+      if (this.sub === 6 && i !== 6) DLZMOD_oscLeave(this.osc);
       this.sub = i;
       if (this.pair) this.pair.revealPin(false);   // leaving or opening Remote Control hides the PIN
       this.groups.forEach((g, j) => g.forEach((p) => p.setVisible(j === i)));
+      if (i === 6) DLZMOD_oscEnter(this.osc);
       if (i === 2) $NET.cmd("DLZMOD_TIME", { op: "status" });
       if (i === 3) $NET.cmd("DLZMOD_NET", { op: "status" });
       if (i === 4) $NET.cmd("DLZMOD_NET", { op: "status", only: "pair" });
@@ -104,6 +109,7 @@ function DLZMOD_settingsPage(parent, y) {
       this.update();
     },
     onShow: function () {
+      if (this.sub === 6) DLZMOD_oscEnter(this.osc);
       this.pair.revealPin(false);
       $NET.cmd("DLZMOD_NET", { op: "status" });
       $NET.cmd("DLZMOD_TIME", { op: "status" });
@@ -111,6 +117,7 @@ function DLZMOD_settingsPage(parent, y) {
       if (this.sub === 5) $NET.cmd("DLZMOD_BACKUP", {});
       if (this.sub === 5) setTimeout(DLZMOD_releaseSeen, 0);
     },
+    onHide: function () { DLZMOD_oscLeave(this.osc); },
   });
 }
 

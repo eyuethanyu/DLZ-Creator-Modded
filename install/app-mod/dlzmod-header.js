@@ -26,8 +26,10 @@ function DLZMOD_eqKnobs(list, prefix, band) {
 }
 
 function DLZMOD_knobStep(t) {
-  const key = t && (DLZMOD_knobState.steps || [])[t.knob];
+  const key = t && Number.isInteger(t.knob) && (DLZMOD_knobState.steps || [])[t.knob];
   if (!key || DLZMOD_external()) return;
+  // A local page may have no hub key: send its steps straight to the page.
+  if (typeof key === "function") return key(t.steps);
   const v = Number(Data.get(key));
   if (!Number.isFinite(v)) return;
   Data.set(key, Math.min(1, Math.max(0, v + t.steps * 0.0125)));

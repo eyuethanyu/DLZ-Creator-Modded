@@ -2,11 +2,11 @@
 const assert = require("assert");
 const { ctx, test, reset, settings, plain, ui, regs, settingsPage } = require("./harness");
 
-test("Mod page: Display, Colors, Time, Network, Remote and Mod on the mixer; Display, Colors, Time and Mod in a browser", () => {
+test("Mod page: seven mixer tabs and four browser tabs", () => {
   reset();
   settings();
   assert.deepStrictEqual(plain(settingsPage().tabs.map((t) => t.text)),
-    ["Display", "Colors", "Time", "Network", "Remote", "Mod"]);
+    ["Display", "Colors", "Time", "Network", "Remote", "Oscillator", "Mod"]);
   ctx.EXTERNAL = true;
   try {
     const web = settingsPage();
@@ -28,7 +28,7 @@ test("Mod page: a tab shows its own panels; Time, Network, Remote and Mod ask fo
   const net = [["DLZMOD_NET", { op: "status" }]], time = [["DLZMOD_TIME", { op: "status" }]];
   const rel = [["DLZMOD_RELEASE", { op: "status" }]], pair = [["DLZMOD_NET", { op: "status", only: "pair" }]];
   for (const [i, panels, asks] of [[1, ["colours"], []], [2, ["time"], time], [3, ["network"], net], [4, ["pair"], pair],
-    [5, ["about"], rel.concat(net, [["DLZMOD_BACKUP", {}]])], [0, ["screen", "meters"], []]]) {
+    [6, ["about"], rel.concat(net, [["DLZMOD_BACKUP", {}]])], [0, ["screen", "meters"], []]]) {
     ui.cmds.length = 0;
     pg.tabs[i].onToggleON();
     assert.deepStrictEqual(shown(), panels, "tab " + i);
@@ -36,7 +36,7 @@ test("Mod page: a tab shows its own panels; Time, Network, Remote and Mod ask fo
   }
   pg.tabs[4].onToggleON();
   pg.pair.revealPin(true);
-  pg.tabs[5].onToggleON();
+  pg.tabs[6].onToggleON();
   assert.strictEqual(pg.pair.shown, false, "leaving Remote: the PIN hidden again");
   pg.pair.revealPin(true);
   ui.cmds.length = 0;
