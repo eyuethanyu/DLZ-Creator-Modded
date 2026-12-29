@@ -4,7 +4,7 @@ The mod runs on a mixer that people use on stage and in the studio, with parts t
 If you find a way into the mixer, or around the mod's safety locks (the internal storage that must
 stay untouched, the firmware and update guards, the update signatures), please report it privately:
 
-- **[Report a vulnerability](https://github.com/Oulsen/DLZ-Creator-Modded/security/advisories/new)**
+- **[Report a vulnerability](https://github.com/eyuethanyu/DLZ-Creator-Modded/security/advisories/new)**
   (GitHub's private reporting), not in a public issue or on Discord.
 - Say which mod version and mixer, what someone can do with it, and how to reproduce it.
 

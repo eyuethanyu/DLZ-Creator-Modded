@@ -375,7 +375,7 @@ test("update upload: the version for the question from the package's name, as th
 // in the state folder
 const REL_SIG = Buffer.alloc(64, 9);
 const REL_TAR = Buffer.from("t".repeat(500));
-const REL_DL = "https://github.com/Oulsen/DLZ-Creator-Modded/releases/download/";
+const REL_DL = "https://github.com/eyuethanyu/DLZ-Creator-Modded/releases/download/";
 const relJson = (tag, o = {}) => JSON.stringify(Object.assign({ tag_name: tag, draft: false, prerelease: false,
   body: o.body !== undefined ? o.body : "Recordings can now be **merged**. More in the [notes](https://x).\n\n## New\n\n- one\n- two",
   assets: o.assets || [
@@ -395,7 +395,7 @@ const relStub = (table) => {
   };
   return asked;
 };
-const API = "https://api.github.com/repos/Oulsen/DLZ-Creator-Modded/releases/latest";
+const API = "https://api.github.com/repos/eyuethanyu/DLZ-Creator-Modded/releases/latest";
 const relGitHub = (tag, o = {}) => ({
   [API]: () => relRes(200, relJson(tag, o)),
   [REL_DL + tag + "/dlzmod-" + tag + ".tar.sig"]: () => relRes(200, o.sig || REL_SIG),
@@ -482,6 +482,15 @@ relTest("release: newer, current, a release without update files, none yet, GitH
     { name: "dlzmod-v0.6.0.tar.sig", size: 64, browser_download_url: REL_DL + "v0.6.0/dlzmod-v0.6.0.tar.sig" }] }));
   await relCall({ op: "check" }, sendTo(s), up);
   assert.strictEqual(relLast(s).state, "full");
+  // Even GitHub-hosted files from the upstream project belong to a different signing channel.
+  const upstream = "https://github.com/Oulsen/DLZ-Creator-Modded/releases/download/";
+  const foreign = JSON.parse(relJson("v0.6.0"));
+  for (const asset of foreign.assets) {
+    asset.browser_download_url = asset.browser_download_url.replace(REL_DL, upstream);
+  }
+  relStub({ [API]: () => relRes(200, JSON.stringify(foreign)) });
+  await relCall({ op: "check" }, sendTo(s), up);
+  assert.strictEqual(relLast(s).state, "full", "the upstream project cannot supply this fork's update files");
   relStub({ [API]: () => relRes(404, "{}") });
   await relCall({ op: "check" }, sendTo(s), up);
   assert.strictEqual(relLast(s).state, "none");

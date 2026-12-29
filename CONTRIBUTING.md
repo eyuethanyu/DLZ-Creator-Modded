@@ -1,7 +1,7 @@
 # Contributing
 
 Thanks for helping. Everything goes through
-[GitHub issues](https://github.com/Oulsen/DLZ-Creator-Modded/issues); chat is on the Discord linked
+[GitHub issues](https://github.com/eyuethanyu/DLZ-Creator-Modded/issues); chat is on the Discord linked
 in the [README](README.md).
 
 ## Reporting a bug or asking for help
