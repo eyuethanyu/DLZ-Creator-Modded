@@ -16,6 +16,7 @@
 // last map DLZMOD_ctlMapOf worked out; per mod-page knob, where faderlink's copy stands ({at, was})
 var DLZMOD_ctlMapLast;
 var DLZMOD_knobCatchState;
+var DLZMOD_eqDial;
 
 function DLZMOD_ctlStock(lite) {
   return lite ? ["i.0", "i.1", "p.0", "p.1", "s", "a.0", "a.1", "v.0", "v.1"]
@@ -86,6 +87,7 @@ function DLZMOD_ctlLedOf(ch, what, get, idle) {
 function DLZMOD_ctlRemap(msg, conn, get = globalThis.getDataKey, lite = globalThis.isDLZLite) {
   try {
     if (!msg || typeof msg !== "object" || !DLZMOD_ctlLocalSio(conn)) return;
+    if (Number.isFinite(msg.eqBand)) DLZMOD_eqTurn(msg, get);
     const { moved, back, olds } = DLZMOD_ctlRemapTake(msg, get, !!lite);
     for (const key of olds) if (!(key in back) && get(key) !== undefined) back[key] = get(key);
     for (const [key, value] of moved) msg[key] = value;
@@ -93,6 +95,52 @@ function DLZMOD_ctlRemap(msg, conn, get = globalThis.getDataKey, lite = globalTh
   } catch (e) {
     console.error("dlzmod: controls:", e.message);
   }
+}
+
+// Faderlink can report another click before our snapped value gets back. A turn starts either
+// from its last raw report or from a centre already sent. The step size distinguishes the two.
+// At a stop the step is truncated, but only one direction can reach that stop.
+function DLZMOD_eqDirection(value, dial) {
+  if (value <= 0.1334) return -1;
+  if (value >= 0.8666) return 1;
+  for (const [index, from] of [dial.raw, ...dial.sent].entries()) {
+    const steps = (value - from) / 0.1833;
+    if (!Math.round(steps) || Math.abs(steps - Math.round(steps)) >= 0.002) continue;
+    // A step from a returned centre proves faderlink has caught up through that reply.
+    if (index) dial.sent.length = index - 1;
+    return Math.sign(steps);
+  }
+  // A delayed echo matches a sent centre. Check real steps first because reversing a turn
+  // before feedback can also put the encoder back at the starting centre.
+  const sent = dial.sent.findIndex((v) => Math.abs(value - v) < 0.0001);
+  if (sent >= 0) {
+    dial.sent.length = sent;
+    return 0;
+  }
+  return Math.sign(value - dial.at);
+}
+
+// Only the full-size fifth knob uses this path. The screen sends the exact band position.
+// Keep at most one centre per band. A new selection by touch starts a new sequence.
+function DLZMOD_eqTurn(msg, get) {
+  const at = get("eqBand");
+  if (!Number.isFinite(at)) return;
+  if (!DLZMOD_eqDial || Math.abs(at - DLZMOD_eqDial.at) > 0.0001) {
+    DLZMOD_eqDial = { at, raw: at, sent: [] };
+  }
+  const dial = DLZMOD_eqDial;
+  const direction = DLZMOD_eqDirection(msg.eqBand, dial);
+  if (!direction) {
+    delete msg.eqBand;
+    return;
+  }
+  const index = Math.round((at - 0.1625) / 0.075);
+  const next = Math.max(0, Math.min(9, index + direction));
+  dial.raw = msg.eqBand;
+  dial.at = 0.1625 + next * 0.075;
+  dial.sent = [dial.at, ...dial.sent.filter((v) => v !== dial.at)].slice(0, 10);
+  msg.eqBand = dial.at;
+  DLZMOD_ctlFaderSend({ eqBand: msg.eqBand });
 }
 
 // takes the keys of moved channel knobs or faders out of msg: what goes to the chosen channels
@@ -141,6 +189,7 @@ function DLZMOD_ctlGone(conn, get = globalThis.getDataKey, set = globalThis.setD
   try {
     if (!conn || conn !== DLZMOD_ctlFader) return;
     DLZMOD_ctlFader = null;
+    DLZMOD_eqDial = null;
     console.log("dlzmod: controls: faderlink disconnected");
     if (DLZMOD_sleepState().on) DLZMOD_sleepSet(false, get, set, lite);
   } catch (e) {

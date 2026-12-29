@@ -70,6 +70,10 @@ function DLZMOD_settingsFits(key, have, value) {
 // value fits (DLZMOD_settingsFits) and it is not excluded. So a key of the other model or another
 // version never comes in, and the lock stays. Returns {state, taken, left: the keys not taken}
 function DLZMOD_settingsMerge(base, file) {
+  // Validate the EQ before falling back to live keys. Otherwise a rejected gain can leave an
+  // existing boost active at an imported frequency.
+  file = { ...file };
+  DLZMOD_eqFill(file, base);
   const out = Object.assign({}, base);
   const skip = DLZMOD_settingsExcluded();
   const left = [];

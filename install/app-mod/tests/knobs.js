@@ -2,34 +2,95 @@
 const assert = require("assert");
 const { test, ctx, ui } = require("./harness");
 
-test("eq band 4: a preset without it means the band flat, in both forms, on Data.apply's scale", () => {
+test("EQ: missing bands are flat in both forms, on Data.apply's dB scale", () => {
   const { DLZMOD_eqOld: old, Data } = ctx;
   assert.strictEqual(old(null), null);
   const comp = { thresh: -30 };
-  assert.strictEqual(old(comp), comp, "another kind of preset as it is");
+  assert.strictEqual(old(comp), comp);
+  const flat = Object.fromEntries(Array.from({ length: 7 }, (_, i) => ["b" + (i + 4) + ".gain", 0]));
   const eq = { "b1.gain": 2 };
-  assert.deepStrictEqual({ ...old(eq) }, { "b1.gain": 2, "b4.gain": 0 });
-  assert.deepStrictEqual({ ...eq }, { "b1.gain": 2 }, "the preset read stays as it is");
-  assert.deepStrictEqual({ ...old({ "eq.b1.gain": 2 }) }, { "eq.b1.gain": 2, "eq.b4.gain": 0 });
-  const four = { "b1.gain": 2, "b4.gain": 5 };
-  assert.strictEqual(old(four), four, "a preset with band 4 keeps it");
+  assert.deepStrictEqual({ ...old(eq) }, { ...eq, ...flat });
+  assert.deepStrictEqual({ ...eq }, { "b1.gain": 2 }, "the saved preset stays as it is");
+  const channel = old({ "eq.b1.gain": 2, "eq.b4.gain": -3, "eq.b4.freq": 10000, "eq.b4.q": 1,
+    "eq.b5.gain": null, "eq.b10.gain": "oops" });
+  assert.strictEqual(channel["eq.b4.gain"], -3);
+  for (let n = 5; n <= 10; n++) assert.strictEqual(channel["eq.b" + n + ".gain"], 0);
+  const broken = old({ "b1.gain": 0, "b9.gain": 4, "b9.q": -0.1, "b10.gain": 2, "b10.freq": null });
+  assert.strictEqual(broken["b9.gain"], 0);
+  assert.strictEqual(broken["b10.gain"], 0);
+  assert.ok(!("b9.q" in broken) && !("b10.freq" in broken));
   ui.applied = [];
   Data.apply("i.0.eq.", eq);
-  assert.deepStrictEqual({ ...ui.applied.pop()[1] }, { "b1.gain": 2, "b4.gain": 0 });
+  assert.deepStrictEqual({ ...ui.applied.pop()[1] }, { ...eq, ...flat });
   Data.apply("i.0.eq.", eq, [], 0);
   assert.strictEqual(ui.applied.pop()[1], eq, "raw 0-1 values: no dB value goes in");
+  const ten = Object.fromEntries(Array.from({ length: 10 }, (_, i) => ["b" + (i + 1) + ".gain", i - 5]));
+  for (let i = 1; i <= 10; i++) {
+    ten["b" + i + ".freq"] = i * 200;
+    ten["b" + i + ".q"] = i;
+  }
+  Data.apply("m.eq.", JSON.parse(JSON.stringify(ten)));
+  assert.deepStrictEqual({ ...ui.applied.pop()[1] }, ten);
 });
-test("eq band 4: its knobs sit on the stand-ins, bands 1-3 and the HP filter on their own keys", () => {
-  const { DLZMOD_eqKnobs: knobs } = ctx;
+
+test("EQ: only complete filters within the stock control ranges can change a preset's response", () => {
+  for (const prefix of ["", "eq."]) {
+    const recall = (gain, freq, q) => {
+      const v = { [prefix + "b1.gain"]: 2, [prefix + "b10.gain"]: gain };
+      if (freq !== undefined) v[prefix + "b10.freq"] = freq;
+      if (q !== undefined) v[prefix + "b10.q"] = q;
+      const loaded = ctx.DLZMOD_eqOld(v);
+      assert.strictEqual(loaded[prefix + "b1.gain"], 2);
+      return loaded[prefix + "b10.gain"];
+    };
+    assert.strictEqual(recall(-15, 20, 0.1), -15);
+    assert.strictEqual(recall(15, 20000, 15), 15);
+    for (const gain of [-15.01, 15.01, 10000, Infinity]) assert.strictEqual(recall(gain, 100, 1), 0);
+    for (const hz of [19.99, 20000.01, 98000, undefined]) assert.strictEqual(recall(5, hz, 1), 0);
+    for (const q of [0.099, 15.01, 888, undefined]) assert.strictEqual(recall(5, 100, q), 0);
+  }
+});
+
+test("EQ: touch can pick every band even when all nodes coincide", () => {
+  const { DLZMOD_eqPicker: picker, DLZMOD_eqSelected: selected, Data } = ctx;
+  const button = picker({});
+  for (let n = 1; n <= 10; n++) {
+    const at = ui.widgets.length;
+    button.onPress();
+    const popup = ui.windows.pop();
+    const band = ui.widgets.slice(at).find((w) => w.parent === popup && w.text === "B" + n);
+    band.onPress();
+    assert.strictEqual(popup.closed, true);
+    assert.strictEqual(selected(Data.get("eqBand")), n);
+  }
+  assert.strictEqual(selected(0), 1);
+  assert.strictEqual(selected(1), 10);
+  assert.strictEqual(selected(undefined), 1);
+  const colors = ["hp", "a", "b", "c", "d"];
+  for (let i = 3; i <= 10; i++) assert.ok(ctx.DLZMOD_eqColor(colors, i));
+  assert.strictEqual(new Set(colors).size, 11);
+});
+
+test("EQ: only the selected band's frequency, gain and Q move on the stand-ins", () => {
+  const { DLZMOD_eqKnobs: knobs, DLZMOD_knobState: state, DLZMOD_knobStep: step, Data } = ctx;
   const panel = () => ["eq.hp.freq", "eq.bX.freq", "eq.bX.gain", "eq.bX.q", "eqBand"].map((key) => ({ control: { key } }));
-  const b4 = knobs(panel(), "i.1.", "b4");
-  assert.deepStrictEqual(Array.from(b4, (e) => e.control.key), ["eq.hp.freq", "a.1.pan", "f.0.pan", "f.1.pan", "eqBand"]);
-  assert.deepStrictEqual(Array.from(ctx.DLZMOD_knobState.steps).slice(1), ["i.1.eq.b4.freq", "i.1.eq.b4.gain", "i.1.eq.b4.q"]);
-  assert.strictEqual(0 in ctx.DLZMOD_knobState.steps, false, "knob 1 stays the HP filter");
+  for (const n of [4, 5, 6, 7, 8, 9, 10, 9, 10, 4]) {
+    const keys = knobs(panel(), "i.1.", "b" + n);
+    const standIns = ["eq.hp.freq", "a.1.pan", "f.0.pan", "f.1.pan", "eqBand"];
+    assert.deepStrictEqual(Array.from(keys, (e) => e.control.key), standIns);
+    const expected = ["freq", "gain", "q"].map((k) => "i.1.eq.b" + n + "." + k);
+    assert.deepStrictEqual(Array.from(state.steps).slice(1), expected);
+    assert.strictEqual(0 in state.steps, false);
+    for (const key of expected) Data.data[key] = 0.5;
+    const start = ui.sets.length;
+    for (let knob = 0; knob <= 4; knob++) step({ knob, steps: 1 });
+    assert.deepStrictEqual(ui.sets.slice(start), expected.map((k) => [k, 0.5125]));
+  }
   const b3 = knobs(panel(), "i.1.", "b3");
   assert.deepStrictEqual(Array.from(b3, (e) => e.control.key), panel().map((e) => e.control.key));
-  assert.strictEqual(ctx.DLZMOD_knobState.steps.length, 0, "back on band 3 no knob steps band 4");
+  assert.strictEqual(state.steps.length, 0);
 });
+
 test("knobs: a panel entry with stepKey sits on the stand-in of its place, the steps move the setting", () => {
   const { DLZMOD_knobs: knobs, DLZMOD_knobStep: step, Data } = ctx;
   const mine = { title: "Ceiling", stepKey: "dlzmod.x", control: { key: "dlzmod.x", color: "c" } };
