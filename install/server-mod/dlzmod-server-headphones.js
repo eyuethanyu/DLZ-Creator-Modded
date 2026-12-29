@@ -225,6 +225,13 @@ function DLZMOD_hpTogether(count, edits, get, set, later, lite = globalThis.isDL
   return job.done;
 }
 
+// Live controller values can change while the jacks ramp down. Compare the accepted file
+// against the hub at the switch, including filters which matched when the file was opened.
+function DLZMOD_hpBind(edits, get, set) {
+  for (const [key, value] of Object.entries(edits)) if (get(key) !== value) set(key, value);
+  if (Object.entries(edits).some(([k, v]) => get(k) !== v)) throw new Error("incomplete EQ profile");
+}
+
 // Contract before a recall writes high filters. Expand only after every strip has
 // its new parameters. No intermediate count or placeholder gain enters saved state.
 function DLZMOD_hpSwitch(job, get, set) {
@@ -233,14 +240,13 @@ function DLZMOD_hpSwitch(job, get, set) {
   const change = () => {
     DLZMOD_eqLimitChange(job.count, get);
     set("dlzmod.eqBands", job.count);
+    if (get("dlzmod.eqBands") !== job.count) throw new Error("EQ count not applied");
   };
   const touched = ["dlzmod.eqBands", ...Object.keys(job.edits)];
   job.original = Object.fromEntries(touched.map((k) => [k, get(k)]));
   if (job.count < before) change();
-  for (const [key, value] of Object.entries(job.edits)) if (get(key) !== value) set(key, value);
+  DLZMOD_hpBind(job.edits, get, set);
   if (job.count > before) change();
-  if (Object.entries(job.edits).some(([k, v]) => get(k) !== v)) throw new Error("incomplete EQ profile");
-  if (job.count !== undefined && get("dlzmod.eqBands") !== job.count) throw new Error("EQ count not applied");
   job.edits = {};
   job.original = null;
 }
@@ -269,7 +275,7 @@ function DLZMOD_hpUndo(job, get, set) {
 function DLZMOD_hpComplete(job, success) {
   DLZMOD_hpBatch = null;
   if (success) DLZMOD_hpUnsettled = null;
-  else if (job.original && !DLZMOD_hpUnsettled) DLZMOD_hpUnsettled = job.original;
+  else if (job.unresolved && !DLZMOD_hpUnsettled) DLZMOD_hpUnsettled = job.original || {};
   for (const done of job.finish) done(success);
 }
 
@@ -290,10 +296,15 @@ function DLZMOD_hpTogetherRamp(job, get, set, later) {
         if (steps.length < down.length || get(key) > level) set(key, level);
       }
       if (steps.length) return later(advance, level === null ? 45 : 8);
+      const failed = job.jacks.some((base) => get(base + "fade") !== 0);
+      if (failed) throw new Error("headphone gain not restored");
       DLZMOD_hpComplete(job, !recovering);
     } catch (e) {
       console.error("dlzmod: shared EQ change:", e.message);
-      if (recovering || DLZMOD_hpUnsettled || !DLZMOD_hpUndo(job, get, set)) return DLZMOD_hpComplete(job, false);
+      if (recovering || DLZMOD_hpUnsettled || !DLZMOD_hpUndo(job, get, set)) {
+        job.unresolved = true;
+        return DLZMOD_hpComplete(job, false);
+      }
       recovering = true;
       job.original = null;
       job.edits = {};

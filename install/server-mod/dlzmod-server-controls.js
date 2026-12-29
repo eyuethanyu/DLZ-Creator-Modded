@@ -134,6 +134,7 @@ function DLZMOD_eqLimitChange(count, get) {
     DLZMOD_eqDial = { at, raw: at, sent: [] };
   }
   DLZMOD_eqDial.stop = stop;
+  DLZMOD_eqDial.clamp = [stop, at];
 }
 
 function DLZMOD_eqCount(value) {
@@ -149,7 +150,6 @@ function DLZMOD_eqTurn(msg, get) {
   if (DLZMOD_eqDial && Math.abs(at - DLZMOD_eqDial.at) > 0.0001 &&
       Math.abs(at - DLZMOD_eqDial.stop) < 0.0001) {
     const d = DLZMOD_eqDial;
-    d.clamp = [at, d.at];
     d.sent = [at, d.at, ...d.sent].slice(0, 10);
     d.at = at;
     delete d.stop;

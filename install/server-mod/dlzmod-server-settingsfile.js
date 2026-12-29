@@ -80,6 +80,8 @@ function DLZMOD_settingsMerge(base, file) {
   DLZMOD_eqFill(file, base);
   const out = Object.assign({}, base);
   const skip = DLZMOD_settingsExcluded();
+  // Include unchanged, accepted tuples. The file owns those keys until the jack ramp ends,
+  // while fallback values in the merged state belong to whoever is mixing live.
   const headphones = {};
   const left = [];
   let taken = 0;
@@ -89,7 +91,7 @@ function DLZMOD_settingsMerge(base, file) {
       DLZMOD_settingsFits(k, base[k], file[k]);
     if (ok) {
       out[k] = file[k];
-      if (k.startsWith("dlzmod.hp.") || k === "dlzmod.eqBands") headphones[k] = file[k];
+      if (k.startsWith("dlzmod.hp.") || k === "dlzmod.eqBands" || DLZMOD_stripEq(k)) headphones[k] = file[k];
       taken++;
     } else left.push(k);
   }
@@ -663,10 +665,14 @@ function DLZMOD_settingsKeep(p, state, bootId) {
 
 // A count change can expose an old boost even if the file places its new gain last.
 // Pass the full filter edits to the same switch as the headphone profiles.
-function DLZMOD_settingsStrips(headphones, differ, state) {
+function DLZMOD_stripEq(key) {
+  return /^(?:[ipv]\.\d+|[sm])\.(?:eq\.|procBypass$)/.test(key);
+}
+
+function DLZMOD_settingsStrips(headphones) {
   const strips = {};
   if (Object.hasOwn(headphones, "dlzmod.eqBands") || DLZMOD_hpBatch || DLZMOD_hpUnsettled) {
-    for (const k of differ) if (/^(?:[ipv]\.\d+|[sm])\.(?:eq\.|procBypass$)/.test(k)) strips[k] = state[k];
+    for (const [k, value] of Object.entries(headphones)) if (DLZMOD_stripEq(k)) strips[k] = value;
   }
   return strips;
 }
@@ -677,7 +683,7 @@ async function DLZMOD_settingsApply(live, state, set = globalThis.setDataKey, la
   const now = live.state();
   const differ = Object.keys(state).filter((k) => JSON.stringify(state[k]) !== JSON.stringify(now[k]));
   const padOf = (k) => (/^B\.\d+\.\d+\./.exec(k) || [""])[0];
-  const strips = DLZMOD_settingsStrips(headphones, differ, state);
+  const strips = DLZMOD_settingsStrips(headphones);
   await DLZMOD_hpRestore(live, headphones, set, later, strips);
   const direct = differ.filter((k) => !padOf(k) && !k.startsWith("dlzmod.hp.") &&
     k !== "dlzmod.eqBands" && !Object.hasOwn(strips, k));
@@ -753,10 +759,12 @@ function DLZMOD_settingsLinkLevels(state, lite = globalThis.isDLZLite) {
 async function DLZMOD_settingsApplySaved(live, state, set, later = setTimeout, headphones = state) {
   let n;
   DLZMOD_settingsState.setting = true;
+  DLZMOD_settingsState.eqRecall = headphones;
   try {
     n = await DLZMOD_settingsApply(live, state, set, later, headphones);
   } finally {
     DLZMOD_settingsState.setting = false;
+    delete DLZMOD_settingsState.eqRecall;
   }
   // false: a save is still running (its values are from before), or it failed (logged there)
   for (let i = 0; i < 25; i++) {

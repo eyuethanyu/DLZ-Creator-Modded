@@ -283,6 +283,13 @@ The hub defers saving through the last fade. A setter failure restores the prior
 quiet. If the hub cannot confirm that rollback it holds attenuation and defers saving until
 a shared transition succeeds. A failed load should be retried with the output levels down.
 
+[static] Settings recall retains each validated EQ field from the file, even if it originally
+matches the live mix. At the quiet step the hub checks those values again and verifies every
+write before raising the count. Omitted strips keep their live edits. The hub refuses writes
+to reserved EQ keys and new snapshot recalls during the transition. An earlier scene read
+finishing late skips those keys. A failed fade back up defers saving until a count or Apply
+retry verifies the levels on every affected jack.
+
 [static] On the full-size the hub keeps both the old encoder location and the new upper
 stop during a count reduction. It recognizes a backward click from either centre and ignores
 late echoes of the clamp. The XS uses the same band picker and has no fifth selector knob.

@@ -326,3 +326,82 @@ test("EQ recall: a failed rollback holds the output down until a new request com
   assert.strictEqual(state[fade], 0);
   assert.strictEqual(state[live], old);
 });
+
+test("EQ recall: a filter equal at merge is rechecked at switch, unrelated live changes stay", async () => {
+  const key = "dlzmod.eqBands", profile = "dlzmod.hp.0.live", fade = "dlzmod.hp.0.fade";
+  const master = "m.eq.b10.", boost = master + "gain", unrelated = "i.1.eq.b9.gain";
+  const live = JSON.stringify([1, -12, ...Array(10).fill([500, 0, 1]).flat()]);
+  const state = { [key]: 3, [profile]: live, [fade]: 0, [boost]: 0, [master + "freq"]: 1000, [master + "q"]: 1,
+    [unrelated]: 1, "m.name": "mix" };
+  const file = { [key]: 10, [boost]: 0, [master + "freq"]: 1000, [master + "q"]: 1 };
+  const timers = [], writes = [], saved = [];
+  const io = { state: () => state, seed() {}, pad() {}, save: () => saved.push({ ...state }) };
+  const merged = ctx.DLZMOD_settingsMerge(state, file);
+  const load = ctx.DLZMOD_settingsApplySaved(io, merged.state, (k, v) => {
+    state[k] = v;
+    writes.push({ k, ...state });
+  }, (fn) => timers.push(fn), merged.headphones);
+  assert.strictEqual(state[fade], -2);
+  const local = { dlzmodLocal: true };
+  assert.strictEqual(ctx.DLZMOD_keyAllowed(boost, 15, local), false);
+  assert.strictEqual(ctx.DLZMOD_keyAllowed(master + "freq", 5000, {}), false);
+  assert.strictEqual(ctx.DLZMOD_keyAllowed(unrelated, -2, local), true);
+  assert.strictEqual(ctx.DLZMOD_keyAllowed("m.name", "new", local), true);
+  assert.ok(ctx.DLZMOD_cmdAllowed({ SNAP_LOAD: true }, "SNAP_LOAD", { name: "Mix" }, local));
+  const pending = { [boost]: 15, [master + "freq"]: 1000, [master + "q"]: 1, "m.name": "late" };
+  ctx.DLZMOD_snapEq(pending);
+  assert.deepStrictEqual(pending, { "m.name": "late" });
+  state[boost] = 15;
+  state[unrelated] = -2;
+  state["m.name"] = "new";
+  while (timers.length) timers.shift()();
+  await load;
+  for (const step of writes) if (step[key] === 10) assert.strictEqual(step[boost], 0);
+  assert.strictEqual(saved[0][boost], 0);
+  assert.strictEqual(saved[0][unrelated], -2);
+  assert.strictEqual(saved[0]["m.name"], "new");
+  assert.strictEqual(ctx.DLZMOD_keyAllowed(boost, 15, local), true);
+  assert.strictEqual(ctx.DLZMOD_cmdAllowed({ SNAP_LOAD: true }, "SNAP_LOAD", { name: "Mix" }, local), "");
+});
+
+test("EQ recall: an ignored master filter cannot expose a hidden boost", async () => {
+  const key = "dlzmod.eqBands", gain = "m.eq.b10.gain";
+  const state = { [key]: 3, [gain]: 15 };
+  const timers = [], counts = [];
+  const set = (k, v) => {
+    if (k === gain) return;
+    if (k === key) counts.push(v);
+    state[k] = v;
+  };
+  const load = ctx.DLZMOD_hpRestore({ state: () => state }, { [key]: 10 }, set, (fn) => timers.push(fn), { [gain]: 0 });
+  while (timers.length) timers.shift()();
+  await assert.rejects(load, /headphone EQ change failed/);
+  assert.deepStrictEqual(counts, []);
+  assert.strictEqual(state[key], 3);
+  assert.strictEqual(state[gain], 15);
+});
+
+test("EQ recall: a failed fade-in blocks saving and permits both same-count and identical Apply retries", async () => {
+  const key = "dlzmod.eqBands", profile = "dlzmod.hp.0.live", fade = "dlzmod.hp.0.fade";
+  const curve = [1, -10, ...Array(10).fill([200, -1, 2]).flat()];
+  for (const retry of ["count", "profile"]) {
+    const state = { [key]: 3, [profile]: JSON.stringify(curve), [fade]: 0 };
+    const timers = [], later = (fn) => timers.push(fn);
+    const get = (k) => state[k], set = (k, v) => { state[k] = v; };
+    const recovering = ctx.DLZMOD_hpRestore({ state: () => state }, { [key]: 10 }, (k, v) => {
+      if (k === fade && v === -60 && state[key] === 10) throw new Error("stuck level");
+      set(k, v);
+    }, later);
+    while (timers.length) timers.shift()();
+    await assert.rejects(recovering, /headphone EQ change failed/);
+    assert.strictEqual(state[fade], -90);
+    assert.ok(ctx.DLZMOD_saveDeferred());
+    if (retry === "count") assert.ok(ctx.DLZMOD_hpCountEdit(10, get, set, later));
+    else ctx.DLZMOD_hpChange({ jack: 0, values: curve }, get, set, false, later);
+    assert.strictEqual(state[fade], -90);
+    assert.ok(ctx.DLZMOD_saveDeferred());
+    while (timers.length) timers.shift()();
+    assert.strictEqual(state[fade], 0);
+    assert.strictEqual(ctx.DLZMOD_saveDeferred(), false);
+  }
+});

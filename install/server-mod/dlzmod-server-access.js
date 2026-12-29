@@ -76,6 +76,7 @@ function DLZMOD_cmdAllowed(handlers, cmd, args, send, roots) {
   // text only: a list with one name in it finds the same handler (JavaScript turns it into its text),
   // but none of the comparisons below knows it
   if (typeof cmd !== "string" || !Object.prototype.hasOwnProperty.call(handlers, cmd)) return "not a command";
+  if (cmd === "SNAP_LOAD" && DLZMOD_settingsState && DLZMOD_settingsState.setting) return "settings are loading";
   const a = args && typeof args === "object" ? args : {};
   // the mod's commands name their action in op and put it into texts and log lines; an object without a
   // toString throws there, and node 18 ends on the rejection nobody waits for
@@ -124,6 +125,7 @@ function DLZMOD_padKeyOk(cmd, bankKey) {
 // the screen's EQ page) only from the screen; track names (multitrack file names) from other devices
 // plain
 function DLZMOD_keyAllowed(key, value, send) {
+  if (DLZMOD_eqHeld(key)) return DLZMOD_keyRefused(key, "EQ settings are loading");
   if (key === "dlzmod.eqBands" && DLZMOD_eqCount(value) !== value) {
     return DLZMOD_keyRefused(key, "invalid EQ band count");
   }
