@@ -111,6 +111,22 @@ PAD_COLOR_LISTS = (
     '["#750d2e","#771a12","#782c15","#7c5215","#7F6404","#4e662b","#426654","#105d56","#0d546a","#513b59"]',
 )
 
+# Preserve the frequency of every saved band. Fill the spaces between the first four and
+# leave some room above and below them. All three defaults tables use the same list.
+EQ_FREQS = "[200,1e3,5e3,1e4,50,100,400,2000,3200,16000]"
+EQ_GRAPH_BANDS = str([f"b{n}" for n in range(1, 11)])
+EQ_TITLES = ",".join(f'lang.BAND+" {n}"' for n in range(2, 11)) + "][s]"
+EQ_RESET = '"b3.type":"bell",' + "".join(
+    f'"b{n}.bypass":0,"b{n}.freq":DEFAULT_EQ_FREQS[{n - 1}],"b{n}.gain":0,"b{n}.q":EQ_DEF_Q,'
+    f'"b{n}.slope":12,"b{n}.type":"bell",' for n in range(4, 11)
+) + '"hp.bypass":1'
+
+
+def eq_panel(key):
+    """The first band is already in the knob panel before the anchor."""
+    return ",".join(f'e+"eq.b{n}.{key}"' for n in range(2, 11)) + "]"
+
+
 # (what, anchor in Mackie's code, replacement)
 APP_PATCHES = [
     (
@@ -622,7 +638,8 @@ APP_PATCHES = [
         "eq spectrum: the Spectrum switch under the EQ switch",
         "this.eq.bands[0]._bypass=1,this.onoff=new Switcher(this,{anchors:[116,55],size:[76,48],bgColors:[Color.buttonBg,this.color],knobMargin:2,inverted:!0}),",
         "this.eq.bands[0]._bypass=1,this.onoff=new Switcher(this,{anchors:[116,DLZMOD_rtaSwitchY()],size:[76,48],bgColors:[Color.buttonBg,this.color],knobMargin:2,inverted:!0}),"
-        "this.dlzmodSpectrum=DLZMOD_rtaSwitch(this),",
+        "this.dlzmodSpectrum=DLZMOD_rtaSwitch(this),"
+        "this.dlzmodEqPick=DLZMOD_eqPicker(this),",
     ),
     (
         # PageEQ.paint: the labels next to its switches, directly followed by PageGate
@@ -762,74 +779,73 @@ APP_PATCHES = [
         # the channel icons' names for the picker's More... search
         '$NET.addCallback("DLZMOD_ICONS_LIST",(t=>DLZMOD_setIconNames(t))),',
     ),
-    # the fourth EQ band: the screen's copy of the state's defaults (server patches), and the EQ
+    # the extra EQ bands: the screen's copy of the state's defaults (server patches), and the EQ
     # page's Reset
     (
-        "eq, four bands: the defaults' frequencies",
+        "eq, ten bands: the defaults' frequencies",
         "DEFAULT_EQ_FREQS=[200,1e3,5e3]",
-        "DEFAULT_EQ_FREQS=[200,1e3,5e3,1e4]",
+        "DEFAULT_EQ_FREQS=" + EQ_FREQS,
     ),
     (
-        "eq, four bands: the state's keys",
+        "eq, ten bands: the state's keys",
         '"FLAT";for(let s=0;s<3;s++){let a=`${e}${i}b${s+1}`;',
-        '"FLAT";for(let s=0;s<4;s++){let a=`${e}${i}b${s+1}`;',
+        '"FLAT";for(let s=0;s<10;s++){let a=`${e}${i}b${s+1}`;',
     ),
-    # the EQ page: the band is built from its line in bandsConfig, in Mackie's spare band colour.
-    # The rest of the page counts three bands in these places
+    # Each line in bandsConfig feeds the widget, its touch targets and the combined response.
     (
-        "eq, four bands: the page's band",
+        "eq, ten bands: the page's band",
         '["bell","b3",Color.eqBands[3],3,$F.FREQtoV(DEFAULT_EQ_FREQS[2]),!0,!1,.5,VotEqQ(EQ_DEF_Q),1]]]',
-        '["bell","b3",Color.eqBands[3],3,$F.FREQtoV(DEFAULT_EQ_FREQS[2]),!0,!1,.5,VotEqQ(EQ_DEF_Q),1],'
-        '["bell","b4",Color.eqBands[4],4,$F.FREQtoV(DEFAULT_EQ_FREQS[3]),!0,!1,.5,VotEqQ(EQ_DEF_Q),1]]]',
+        ",".join(
+            f'["bell","b{n}",DLZMOD_eqColor(Color.eqBands,{n}),{n},$F.FREQtoV(DEFAULT_EQ_FREQS[{n - 1}]),!0,!1,'
+            '.5,VotEqQ(EQ_DEF_Q),1]' for n in range(3, 11)
+        ) + "]]",
     ),
     (
-        "eq, four bands: the knob panel's title",
+        "eq, ten bands: the knob panel's title",
         'lang.BAND+" 2",lang.BAND+" 3"][s]',
-        'lang.BAND+" 2",lang.BAND+" 3",lang.BAND+" 4"][s]',
+        EQ_TITLES,
     ),
     (
-        "eq, four bands: the panel follows the band's frequency",
+        "eq, ten bands: the panel follows the band's frequency",
         'e+"eq.b2.freq",e+"eq.b3.freq"]',
-        'e+"eq.b2.freq",e+"eq.b3.freq",e+"eq.b4.freq"]',
+        eq_panel("freq"),
     ),
     (
-        "eq, four bands: the panel follows the band's gain",
+        "eq, ten bands: the panel follows the band's gain",
         'e+"eq.b2.gain",e+"eq.b3.gain"]',
-        'e+"eq.b2.gain",e+"eq.b3.gain",e+"eq.b4.gain"]',
+        eq_panel("gain"),
     ),
     (
-        "eq, four bands: the panel follows the band's Q",
+        "eq, ten bands: the panel follows the band's Q",
         'e+"eq.b2.q",e+"eq.b3.q"]',
-        'e+"eq.b2.q",e+"eq.b3.q",e+"eq.b4.q"]',
+        eq_panel("q"),
     ),
     (
-        # faderlink only drives keys in its table, and eq.b4.* is not: the knobs go through the stand-ins
-        "eq, four bands: the knobs",
+        # Only bands 1-3 are in the knob table. The rest use stand-ins.
+        "eq, ten bands: the knobs",
         "SET_KNOBS(n)}sync(t){",
         "SET_KNOBS(DLZMOD_eqKnobs(n,e,r))}sync(t){",
     ),
     (
-        # the full-size's fifth knob: eqBand moves 0.1833 a click within 0.1333-0.8667, less than a
-        # band's 0.25, so turning passes every band
-        "eq, four bands: the band knob's text",
+        # Faderlink steps past a tenth of the range. The hub maps a turn to one selection.
+        "eq, ten bands: the band knob's text",
         'valueText:t=>["B1","B2","B3"][3*t|0]||""',
-        'valueText:t=>["B1","B2","B3","B4"][4*t|0]||""',
+        'valueText:t=>"B"+DLZMOD_eqSelected(t)',
     ),
     (
-        "eq, four bands: eqBand to the selected band",
+        "eq, ten bands: eqBand to the selected band",
         "Util.bound(1+3*e|0,1,3)",
-        "Util.bound(1+4*e|0,1,4)",
+        "DLZMOD_eqSelected(e)",
     ),
     (
-        "eq, four bands: the selected band to eqBand",
+        "eq, ten bands: the selected band to eqBand",
         "Util.bound((t-1)/3+1/6,0,1)",
-        "Util.bound((t-1)/4+1/8,0,1)",
+        "DLZMOD_eqPosition(t)",
     ),
     (
-        "eq, four bands: Reset",
+        "eq, ten bands: Reset",
         '"b3.type":"bell","hp.bypass":1',
-        '"b3.type":"bell","b4.bypass":0,"b4.freq":DEFAULT_EQ_FREQS[3],"b4.gain":0,"b4.q":EQ_DEF_Q,'
-        '"b4.slope":12,"b4.type":"bell","hp.bypass":1',
+        EQ_RESET,
     ),
     # the headphone page (PageAux): a Hear Solo switch per headphone (a.N.dlzmodSolo, the graph
     # patches) under the Color button, and the computer send on the headphone's own USB pair (stock:
@@ -1473,32 +1489,32 @@ SERVER_PATCHES = [
         "DLZMOD_SLEEP(e,t,a,i){DLZMOD_sleepCommand(e,i)},"
         "async FIRMWARE_UPDATE_SUCCESS_OK(){",
     ),
-    # the fourth EQ band: its keys, with their conversions, in the two copies of Mackie's state
-    # defaults: flat, at 10 kHz. srv_data.json is merged over them, so a mixer that has run before
+    # the extra EQ bands: their keys, with their conversions, in the two copies of Mackie's state
+    # defaults: flat. srv_data.json is merged over them, so a mixer that has run before
     # gets them too, and the graph's bindings have their values from the start
     (
-        "eq, four bands: the defaults' frequencies",
+        "eq, ten bands: the defaults' frequencies",
         ",O=[200,1e3,5e3]",
-        ",O=[200,1e3,5e3,1e4]",
+        ",O=" + EQ_FREQS,
     ),
     (
-        "eq, four bands: the defaults' frequencies, second copy",
+        "eq, ten bands: the defaults' frequencies, second copy",
         ",l=[200,1e3,5e3]",
-        ",l=[200,1e3,5e3,1e4]",
+        ",l=" + EQ_FREQS,
     ),
     (
-        "eq, four bands: the state's keys",
+        "eq, ten bands: the state's keys",
         'for(let i=0;i<3;i++){let n=`${t}${a}b${i+1}`;e[n+".bypass"]=0,e[n+".type"]="bell",l(n+".freq"',
-        'for(let i=0;i<4;i++){let n=`${t}${a}b${i+1}`;e[n+".bypass"]=0,e[n+".type"]="bell",l(n+".freq"',
+        'for(let i=0;i<10;i++){let n=`${t}${a}b${i+1}`;e[n+".bypass"]=0,e[n+".type"]="bell",l(n+".freq"',
     ),
     (
-        "eq, four bands: the state's keys, second copy",
+        "eq, ten bands: the state's keys, second copy",
         'for(let i=0;i<3;i++){let n=`${t}${a}b${i+1}`;e[n+".bypass"]=0,e[n+".type"]="bell",w(n+".freq"',
-        'for(let i=0;i<4;i++){let n=`${t}${a}b${i+1}`;e[n+".bypass"]=0,e[n+".type"]="bell",w(n+".freq"',
+        'for(let i=0;i<10;i++){let n=`${t}${a}b${i+1}`;e[n+".bypass"]=0,e[n+".type"]="bell",w(n+".freq"',
     ),
     (
-        # a snapshot saved with three bands: its keys are set one by one, so band 4 would stay as it is
-        "eq, four bands: an old snapshot leaves the band flat",
+        # loading a snapshot only sets keys it contains
+        "eq, ten bands: an old snapshot leaves missing bands flat",
         "return v(`*** EMPTY SNAPSHOT: ${e}`),{};for(const[e,a]of Object.entries(t))",
         "return v(`*** EMPTY SNAPSHOT: ${e}`),{};DLZMOD_snapEq(t);DLZMOD_linkSnap(t);for(const[e,a]of Object.entries(t))",
     ),
@@ -1916,23 +1932,23 @@ GRAPH_PATCHES = GRAPH_SPECTRUM_PATCHES + GRAPH_HEADPHONE_PATCHES + GRAPH_DUCK_PA
         "        DLZMOD_rtaTap(5 + i, [workBuf, workBufR]),\n",
     ),
     (
-        # the fourth EQ band: every list of bands, the 4 strips' and the master's 6 (L and R of
-        # the main mix, the USB and the NDI mix-minus). Its keys: "eq, four bands" in the app and
-        # server patches. Bypassed while its gain is 0, as Mackie's bands
-        "eq, four bands: the graph",
+        # the extra EQ bands: every list of bands, the 4 strips' and the master's 6 (L and R of
+        # the main mix, the USB and the NDI mix-minus). Their keys: "eq, ten bands" in the app and
+        # server patches. Bypassed while their gain is 0, as Mackie's bands
+        "eq, ten bands: the graph",
         "['b1', 'b2', 'b3']",
-        "['b1', 'b2', 'b3', 'b4']",
+        EQ_GRAPH_BANDS,
         10,
     ),
 ] + GRAPH_ROBOT_PATCHES
 
-# the full-size's graph: the spectrum, the headphones, ducking, and the fourth EQ band in its 9 lists of bands
+# the full-size's graph: the spectrum, the headphones, ducking, and the extra EQ bands in its 9 lists of bands
 GRAPH_FULL_PATCHES = GRAPH_SPECTRUM_PATCHES + GRAPH_HEADPHONE_PATCHES + GRAPH_DUCK_PATCHES + GRAPH_FULL_SRC_PATCHES + [
     graph_duck_strip("ducking: the players ducked", 5, "p"),
     (
-        "eq, four bands: the full-size's graph",
+        "eq, ten bands: the full-size's graph",
         "['b1', 'b2', 'b3']",
-        "['b1', 'b2', 'b3', 'b4']",
+        EQ_GRAPH_BANDS,
         9,
     ),
 ] + GRAPH_ROBOT_PATCHES

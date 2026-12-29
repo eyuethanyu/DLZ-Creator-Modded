@@ -1,6 +1,23 @@
 const assert = require("assert");
 const { test, ctx, plain } = require("./harness");
 
+test("headphones: a four-band mix recall leaves jack profiles alone and flattens bands 5 to 10", () => {
+  const curve = [1, -6, ...Array(10).fill([1000, -1, 1]).flat()];
+  const jack = { "dlzmod.hp.0.live": JSON.stringify(curve), "dlzmod.hp.3.2": JSON.stringify(["Studio", curve]) };
+  const legacy = { "i.0.mix": 0.5 };
+  for (let n = 1; n <= 4; n++) {
+    const band = "i.0.eq.b" + n + ".";
+    legacy[band + "gain"] = -n;
+    legacy[band + "freq"] = 250 * n;
+    legacy[band + "q"] = 1;
+  }
+  const snap = { ...legacy, ...jack };
+  ctx.DLZMOD_snapEq(snap);
+  const expected = { ...legacy };
+  for (let n = 5; n <= 10; n++) expected["i.0.eq.b" + n + ".gain"] = 0;
+  assert.deepStrictEqual(snap, expected, "only the strip EQ is recalled, preserving the four complete bands");
+});
+
 test("headphones: flat defaults, saved curves outside snapshots, no client can write the internal keys", () => {
   const d = { mix: 1 };
   ctx.DLZMOD_hpDefaults(d);

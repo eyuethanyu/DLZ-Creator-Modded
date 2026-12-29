@@ -73,6 +73,10 @@ function DLZMOD_settingsFits(key, have, value) {
 // version never comes in, and the lock stays. Keep explicit headphone selections separate:
 // live may still be the previous curve while a jack fades down. A missing key must not recall it.
 function DLZMOD_settingsMerge(base, file) {
+  // Validate the EQ before falling back to live keys. Otherwise a rejected gain can leave an
+  // existing boost active at an imported frequency.
+  file = { ...file };
+  DLZMOD_eqFill(file, base);
   const out = Object.assign({}, base);
   const skip = DLZMOD_settingsExcluded();
   const headphones = {};
