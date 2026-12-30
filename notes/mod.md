@@ -265,6 +265,58 @@ power-down (`DLZMOD_rtaVu`) [static].
   85 %, High contrast 100 %, set at each message so a change of look shows
   at once; Mackie's own greys were too dim [sandbox].
 
+## EQ band count
+
+[static] Settings → DLZ Creator Modded → Display → EQ bands writes `dlzmod.eqBands`, a global hub setting.
+The app and server default to ten. Live writes and settings imports accept integers from 3 to 10.
+Older settings without the key keep the current choice. A mix snapshot cannot change it.
+A smaller count bypasses the higher filters immediately. Removing a boost or cut can change levels.
+Turn outputs down before switching. The count leaves the high-pass, headphone preamp, saved filter
+values and bypass flags alone.
+
+[static] The graph adds a live bypass condition to channel and master filters 4–10 during the
+pre-spectrum traversal, including duplicate master paths. Both sides of each headphone get
+the same condition. Blocks stay allocated. The first three are always in range. The headphone
+editor limits its selection and clip warning to the active range and keeps 32 values per curve.
+PageEQ uses the visible portion of the band array while open. Presets and profiles still carry
+all ten filters. Reset and Flat clear the visible filters. A recall replaces hidden values too.
+
+**Pending on both models**. Check the curve, hit targets, physical knobs and audio at
+3, 6 and 10, including a count change from another screen with band 10 selected. Save a boosted
+band 10 at 3, reboot, recall and restore 10. Check each headphone and both master sides.
+Compare mean and worst block headroom at 3 and 10 with the same nonzero gains, routing and
+spectrum. The host checks exercise bypass expressions only.
+
+[static] A live count edit and a settings import share one headphone transition. The hub
+includes each enabled or fading jack, even if its profile stays the same. It lowers both sides
+of every affected output to −90 dB, switches the settings, waits 45 ms, then restores levels.
+On a reduction the count changes first, before writing newly hidden filters. On an increase
+the channel and master filters and jack curves go first. Named slots stay outside the DSP.
+An overlapping Apply contributes the latest request per jack and superseded timers stop.
+The hub defers saving through the last fade. A setter failure restores the prior values while
+quiet. If the hub cannot confirm that rollback it holds attenuation and defers saving until
+a shared transition succeeds. A failed load should be retried with the output levels down.
+The rollback retains the earliest verified count, strip filters and headphone curves across
+consecutive failures. A failed gain increase first brings every affected jack back to −90 dB
+before reverting the settings. Saving resumes after the last output reaches normal gain.
+
+[static] Settings recall retains each validated EQ field from the file, even if it originally
+matches the live mix. At the quiet step the hub checks those values again and verifies every
+write before raising the count. Omitted strips keep their live edits. The hub refuses writes
+to reserved EQ keys and new snapshot recalls during the transition. An earlier scene read
+finishing late skips those keys. A failed fade back up defers saving until a count or Apply
+retry verifies the levels on every affected jack.
+
+[static] The hub clamps the selection before publishing the count. Each screen rebinds
+its controls without writing the new limit back. The mixer screen uses TCP on port 89 and the
+encoder uses local socket.io. A tap on any visible band, including the upper limit, takes effect
+immediately. The XS uses the same on-screen picker and has no fifth selector knob.
+
+[static] The hub tests the raw step size before discarding a repeated centre from the fifth
+encoder. A real reversal can end exactly at the previous position. Such a packet is indistinguishable
+from feedback carrying the same number, so the turn takes priority. Host tests replay both input
+paths and feedback from the clamped selector. The precise hardware timing still needs a full-size check.
+
 ## Ten-band channel and master EQ
 
 - **Signal path** [static]: both graphs use the same band lists as the three stock filters, including
@@ -272,13 +324,13 @@ power-down (`DLZMOD_rtaVu`) [static].
   Each occurrence of band 3 is followed by a copy for each of bands 4-10 with its own keys. A zero
   gain skips the filter. HP, EQ bypass and spectrum tap positions are independent of band count.
   Run `tests/patches.sh` with the original graphs to check the order and every binding.
-- **Page** [static]: the widget's band configuration drives touch and curve drawing. *EQ 1-10* beside
+- **Page** [static]: the widget's band configuration drives touch and curve drawing. The numbered EQ button beside
   the EQ switch opens a numbered chooser for overlapping dots. Knobs 2-4 use the stand-ins for
   bands 4-10 (see [faderlink](components/faderlink.md)). The full-size's fifth knob sends a 0.1833
   step clamped to 0.1333-0.8667. The hub converts its direction to one band and returns that band's
   centre to faderlink. The ten centres lie between 0.1625 and 0.8375.
 - **Saved mixes** [static]: all three defaults tables add the same flat bell filters, preserving
-  the first four frequencies. The screen's Reset covers all ten. A preset or snapshot with three or
+  the first four frequencies. Reset covers the selected band range. A preset or snapshot with three or
   four bands flattens the missing gains on that strip. Other strips keep their settings.
 - **Recall limits** [static]: frequencies from 20 to 20,000 Hz, gains from -15 to +15 dB and Q
   from 0.1 to 15, inclusive ([DLZ Creator manual, p. 43](https://mackie.com/img/file_resources/DLZ%20CREATOR%20OM.pdf#page=43)).

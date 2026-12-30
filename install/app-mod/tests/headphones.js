@@ -181,3 +181,42 @@ test("headphones: follow, pre/post, solo, mute, intercom and setup tone feed jus
     }
   }
 });
+
+test("EQ graph: XS and full-size skip every higher filter, preserving active boosts at all counts", () => {
+  for (const lite of [true, false]) {
+    const g = vm.createContext({ T_PEAK: 0 });
+    vm.runInContext(fs.readFileSync(path.join(APP_DIR, "..", "graph-mod", "dlzmod-graph.js"), "utf8"), g);
+    g.DLZMOD_rtaPairs = new Map();
+    const strips = lite ? ["i.0", "i.1", "p.0", "p.1", "v.0", "v.1", "s"] :
+      ["i.0", "i.1", "i.2", "i.3", "p.0", "p.1", "p.2", "s"];
+    const paths = strips.flatMap((s) => s.startsWith("i.") ? [s] : [s, s]).concat(Array(6).fill("m"));
+    const graph = paths.map((strip) => {
+      const prefix = strip + ".";
+      return [{}, Array.from({ length: 10 }, (_, i) => ({
+        type: "EqBand", freq: "@" + prefix + "eq.b" + (i + 1) + ".freq",
+        bypass: "!@enabled || !@gain",
+      }))];
+    });
+    g.DLZMOD_rtaPre(graph);
+    const live = JSON.stringify([1, -6, ...Array(10).fill([1000, 1, 1]).flat()]);
+    for (let jack = 0; jack < (lite ? 2 : 4); jack++) {
+      const chain = g.DLZMOD_hpChain({}, jack);
+      graph.push([chain[0], chain.slice(2, 12)]);
+    }
+    for (const [, filters] of graph) {
+      for (const [i, b] of filters.entries()) {
+        const expr = b.bypass.replace(/@dlzmod\.hp\.\d\.live/g, "live").replace(/@dlzmod\.eqBands/g, "count")
+          .replace(/@enabled/g, "enabled").replace(/@gain/g, "gain");
+        for (const count of [3, 4, 5, 6, 7, 8, 9, 10, undefined, 2, 3.2, "4"]) {
+          Object.assign(g, { count, live, enabled: 1, gain: -2 });
+          const limit = Number.isInteger(count) && count >= 3 ? count : 10;
+          assert.strictEqual(Boolean(vm.runInContext(expr, g)), i >= limit);
+          Object.assign(g, { gain: 0, live: JSON.stringify([1, -6, ...Array(10).fill([1000, 0, 1]).flat()]) });
+          assert.ok(vm.runInContext(expr, g), "flat gain stays bypassed");
+          Object.assign(g, { enabled: 0, gain: 2, live: "" });
+          assert.ok(vm.runInContext(expr, g));
+        }
+      }
+    }
+  }
+});

@@ -65,6 +65,26 @@ function DLZMOD_switchBox(parent, x, y, h, key, items, itemWidth, size) {
   });
 }
 
+// The count changes active filters immediately. Keep the warning next to the choices.
+function DLZMOD_eqButtons(parent) {
+  const buttons = Array.from({ length: 8 }, (_, i) => new Button(parent, {
+    anchors: [24 + 62 * (i % 4), 216 + 55 * Math.floor(i / 4)], size: [56, 49],
+    text: String(i + 3), round: 6, triggerOnUp: true, textStyle: { font: Font.font(500, "15pt") },
+    onPress: () => Data.set("dlzmod.eqBands", i + 3),
+  }));
+  const sync = () => {
+    const count = DLZMOD_eqCount();
+    buttons.forEach((button, i) => {
+      button.colors = [count === i + 3 ? DLZMOD_accent() : Color.buttonBg, DLZMOD_accent()];
+      button.textColor = count === i + 3 ? Color.black : Color.white;
+    });
+    parent.update();
+  };
+  Data.regWidget("dlzmod.eqBands", sync);
+  sync();
+  return buttons;
+}
+
 // Display: the header
 function DLZMOD_screenPanel(parent, x, y, w) {
   return new Widget(parent, {
@@ -73,6 +93,7 @@ function DLZMOD_screenPanel(parent, x, y, w) {
     bgColor: Color.bgDark,
     _constructor: function () {
       this.hideHeader = DLZMOD_switch(this, w, 73, "dlzmod.hideHeader", DLZMOD_applyHeader);
+      this.eqBands = DLZMOD_eqButtons(this);
     },
     paint: function (t) {
       DLZMOD_paintPanel(this, t, "Screen", Color.white, Font.font(500, "20pt"));
@@ -80,6 +101,12 @@ function DLZMOD_screenPanel(parent, x, y, w) {
         { color: Color.white, font: Font.font(500, "16pt"), align: "left", valign: "middle" });
       t.drawText("The bar with the status icons", 24, 136, DLZMOD_note({ max: this.w - 48 }));
       t.drawText("Messages still show", 24, 160, DLZMOD_note({ max: this.w - 48 }));
+      const grey = DLZMOD_note({ max: this.w - 48 });
+      t.drawText("EQ bands", 24, 193,
+        { color: Color.white, font: Font.font(500, "16pt"), align: "left", valign: "middle" });
+      t.drawText("Bypassing higher bands can", 24, 332, { ...grey, color: Color.white });
+      t.drawText("change the sound.", 24, 350, { ...grey, color: Color.white });
+      t.drawText("Raise the count to restore them.", 24, 372, grey);
     },
   });
 }

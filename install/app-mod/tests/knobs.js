@@ -119,3 +119,52 @@ test("knobs: a panel entry with stepKey sits on the stand-in of its place, the s
   step({ knob: 1, steps: 1 });
   assert.strictEqual(ui.sets.length, before, "the next page's panel replaces them");
 });
+
+test("EQ: live count clips the curve and touch list, clamps controls and retains all ten preset bands", () => {
+  const { Data, DLZMOD_eqPosition: pos, DLZMOD_eqSelected: selected } = ctx;
+  Data.data["dlzmod.eqBands"] = 10;
+  const bands = Array.from({ length: 11 }, (_, n) => ({ n }));
+  bands[10].position = pos(10);
+  const page = {
+    eq: { bands }, syncBandSelection() { this.active = selected(Data.get("eqBand")); },
+    sync() { this.knob = this.eq.bands[this.active]; }, update() { this.drawn = this.eq.bands.length; },
+  };
+  page.dlzmodEqPick = ctx.DLZMOD_eqPicker(page);
+  ctx.DLZMOD_rtaState.page = page;
+  for (const n of [3, 6, 5, 9, 10]) {
+    Data.data.eqBand = bands[10].position;
+    Data.data["dlzmod.eqBands"] = n;
+    ctx.DLZMOD_eqChanged(page);
+    assert.strictEqual(Data.get("eqBand"), bands[10].position, "a repaint sends no stale clamp to the hub");
+    assert.strictEqual(page.drawn, n + 1, "including the high-pass");
+    assert.strictEqual(page.knob, bands[n]);
+    page.eq.setPrefix = function (prefix) { this.bands.forEach((b) => { b.prefix = prefix; }); };
+    ctx.DLZMOD_eqPrefix(page, "m.");
+    assert.strictEqual(bands[10].prefix, "m.");
+    assert.strictEqual(page.eq.bands.length, n + 1);
+    assert.strictEqual(selected(pos(10)), n);
+    assert.ok(page.dlzmodEqPick.text.endsWith("-" + n));
+    const from = ui.widgets.length;
+    page.dlzmodEqPick.onPress();
+    const popup = ui.windows.pop();
+    assert.strictEqual(ui.widgets.slice(from).filter((w) => /^B\d+$/.test(w.text)).length, n);
+    popup.close();
+  }
+  assert.strictEqual(page.eq.bands, bands);
+  ctx.DLZMOD_rtaState.page = null;
+  Data.data["dlzmod.eqBands"] = 3;
+  const cleared = ctx.DLZMOD_eqReset({ "b3.gain": 0, "b4.gain": 0, "b10.freq": 16000, "b10.bypass": 0 });
+  Data.apply("m.eq.", { "b1.gain": 0, ...cleared });
+  assert.deepStrictEqual(Object.keys(ui.applied.pop()[1]), ["b1.gain", "b3.gain"]);
+  const preset = { "b1.gain": 2, "b10.gain": 5, "b10.freq": 12000, "b10.q": 2, "b10.bypass": 1 };
+  Data.apply("m.eq.", JSON.parse(JSON.stringify(preset)));
+  const out = ui.applied.pop()[1];
+  for (const k of Object.keys(preset)) assert.strictEqual(out[k], preset[k]);
+  const panel = Array.from({ length: 5 }, () => ({ control: {} }));
+  assert.strictEqual(ctx.DLZMOD_eqKnobs(panel, "i.1.", "b10")[2], null);
+  ctx.DLZMOD_knobState.steps = [null, "i.1.eq.b10.freq"];
+  Data.data["i.1.eq.b10.freq"] = 0.5;
+  ctx.DLZMOD_knobStep({ knob: 1, steps: 2 });
+  assert.strictEqual(Data.get("i.1.eq.b10.freq"), 0.5, "late knob step");
+  delete Data.data["dlzmod.eqBands"];
+});

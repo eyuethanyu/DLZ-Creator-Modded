@@ -60,6 +60,7 @@ function DLZMOD_settingsSane(key, value) {
 // stock itself mixes under one key: a switch as true/false or 1/0, a value this mixer has not set yet
 // (null), and a channel's icon ("" and 0 are both the default one, else the glyph)
 function DLZMOD_settingsFits(key, have, value) {
+  if (key === "dlzmod.eqBands") return DLZMOD_eqCount(value) === value;
   if (key.startsWith("dlzmod.hp.")) return DLZMOD_hpSetting(key, value);
   if (!DLZMOD_settingsSane(key, value)) return false;
   const a = DLZMOD_settingsType(have), b = DLZMOD_settingsType(value);
@@ -81,6 +82,8 @@ function DLZMOD_settingsMerge(base, file) {
   DLZMOD_eqFill(file, base);
   const out = Object.assign({}, base);
   const skip = DLZMOD_settingsExcluded();
+  // Include unchanged, accepted tuples. The file owns those keys until the jack ramp ends,
+  // while fallback values in the merged state belong to whoever is mixing live.
   const headphones = {};
   const left = [];
   let taken = 0;
@@ -90,7 +93,7 @@ function DLZMOD_settingsMerge(base, file) {
       DLZMOD_settingsFits(k, base[k], file[k]);
     if (ok) {
       out[k] = file[k];
-      if (k.startsWith("dlzmod.hp.")) headphones[k] = file[k];
+      if (k.startsWith("dlzmod.hp.") || k === "dlzmod.eqBands" || DLZMOD_stripEq(k)) headphones[k] = file[k];
       taken++;
     } else left.push(k);
   }
@@ -675,14 +678,30 @@ function DLZMOD_settingsKeep(p, state, bootId) {
 // ---- the values, live. live: stock's own ({state: all its values, seed: its mute buttons and held pads
 // from a state, pad: a pad's colour and light, save: the state save, forced}, patch.py)
 
+// A count change can expose an old boost even if the file places its new gain last.
+// Pass the full filter edits to the same switch as the headphone profiles.
+function DLZMOD_stripEq(key) {
+  return /^(?:[ipv]\.\d+|[sm])\.(?:eq\.|procBypass$)/.test(key);
+}
+
+function DLZMOD_settingsStrips(headphones) {
+  const strips = {};
+  if (Object.hasOwn(headphones, "dlzmod.eqBands") || DLZMOD_hpBatch || DLZMOD_hpUnsettled) {
+    for (const [k, value] of Object.entries(headphones)) if (DLZMOD_stripEq(k)) strips[k] = value;
+  }
+  return strips;
+}
+
 // value by value as a snapshot is loaded (stock's setDataKey: the screen, dspserver, faderlink and the
 // saved state all get it), only what differs from now. The pads last. Returns how many differ
 async function DLZMOD_settingsApply(live, state, set = globalThis.setDataKey, later = setTimeout, headphones = state) {
   const now = live.state();
   const differ = Object.keys(state).filter((k) => JSON.stringify(state[k]) !== JSON.stringify(now[k]));
   const padOf = (k) => (/^B\.\d+\.\d+\./.exec(k) || [""])[0];
-  await DLZMOD_hpRestore(live, headphones, set, later);
-  const direct = differ.filter((k) => !padOf(k) && !k.startsWith("dlzmod.hp."));
+  const strips = DLZMOD_settingsStrips(headphones);
+  await DLZMOD_hpRestore(live, headphones, set, later, strips);
+  const direct = differ.filter((k) => !padOf(k) && !k.startsWith("dlzmod.hp.") &&
+    k !== "dlzmod.eqBands" && !Object.hasOwn(strips, k));
   for (const k of direct) set(k, state[k]);
   // as stock sets it for a screen's change of One Tap
   if (differ.includes("settings.rec.onetap") && !now.hw_amix) set("hw_rec_ban", state["settings.rec.onetap"]);
@@ -755,10 +774,12 @@ function DLZMOD_settingsLinkLevels(state, lite = globalThis.isDLZLite) {
 async function DLZMOD_settingsApplySaved(live, state, set, later = setTimeout, headphones = state) {
   let n;
   DLZMOD_settingsState.setting = true;
+  DLZMOD_settingsState.eqRecall = headphones;
   try {
     n = await DLZMOD_settingsApply(live, state, set, later, headphones);
   } finally {
     DLZMOD_settingsState.setting = false;
+    delete DLZMOD_settingsState.eqRecall;
   }
   // false: a save is still running (its values are from before), or it failed (logged there)
   for (let i = 0; i < 25; i++) {

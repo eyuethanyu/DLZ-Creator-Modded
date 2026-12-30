@@ -20,6 +20,7 @@ function DLZMOD_knobs(list) {
 // band): faderlink's table stops at b3. Other bands need three stand-ins.
 function DLZMOD_eqKnobs(list, prefix, band) {
   if (!/^b(?:[4-9]|10)$/.test(band)) return DLZMOD_knobs(list);
+  if (Number(band.slice(1)) > DLZMOD_eqCount()) return DLZMOD_knobs([list[0], null, null, null, list[4]]);
   const on = { 1: "freq", 2: "gain", 3: "q" };
   const key = prefix + "eq." + band + ".";
   return DLZMOD_knobs(list.map((e, n) => (e && on[n] ? Object.assign({}, e, { stepKey: key + on[n] }) : e)));
@@ -28,6 +29,8 @@ function DLZMOD_eqKnobs(list, prefix, band) {
 function DLZMOD_knobStep(t) {
   const key = t && (DLZMOD_knobState.steps || [])[t.knob];
   if (!key || DLZMOD_external()) return;
+  const band = /\.eq\.b(\d+)\./.exec(key);
+  if (band && Number(band[1]) > DLZMOD_eqCount()) return;
   const v = Number(Data.get(key));
   if (!Number.isFinite(v)) return;
   Data.set(key, Math.min(1, Math.max(0, v + t.steps * 0.0125)));
@@ -42,29 +45,87 @@ function DLZMOD_eqColor(colors, n) {
 // Keep every selection strictly inside faderlink's 0.1333..0.8667 stops so a click in either
 // direction is observable even on the outer bands. DLZMOD_eqTurn uses the same centres in the hub.
 function DLZMOD_eqPosition(n) {
-  return 0.1625 + (Math.max(1, Math.min(10, n)) - 1) * 0.075;
+  return 0.1625 + (Math.max(1, Math.min(DLZMOD_eqCount(), n)) - 1) * 0.075;
 }
 
 function DLZMOD_eqSelected(value) {
   if (!Number.isFinite(value)) return 1;
-  return Math.max(1, Math.min(10, 1 + Math.round((value - 0.1625) / 0.075)));
+  return Math.max(1, Math.min(DLZMOD_eqCount(), 1 + Math.round((value - 0.1625) / 0.075)));
+}
+
+// Page Reset passes relative keys through the same path as presets. A symbol travels through
+// the spread but cannot come from a preset, so omission means "keep" here and "flat" on recall.
+function DLZMOD_eqReset(filters) {
+  const count = DLZMOD_eqCount();
+  for (const key of Object.keys(filters)) {
+    const m = /^b(\d+)\./.exec(key);
+    if (m && Number(m[1]) > count) delete filters[key];
+  }
+  filters[Symbol.for("dlzmod.eqReset")] = true;
+  return filters;
+}
+
+function DLZMOD_eqCount() {
+  const n = Data.has("dlzmod.eqBands") ? Data.get("dlzmod.eqBands") : 10;
+  return Number.isInteger(n) && n >= 3 && n <= 10 ? n : 10;
+}
+
+// PageEQ uses one array for touch and the combined curve. Keep the original objects, including
+// index zero (the high-pass), so restoring a band uses its current strip and recalled values.
+function DLZMOD_eqView(page, count) {
+  const eq = page.eq;
+  if (!eq || !Array.isArray(eq.bands)) return;
+  if (eq.bands.length === 11) eq.dlzmodBands = eq.bands;
+  if (!eq.dlzmodBands || eq.bands.length === count + 1) return;
+  eq.bands = count === 10 ? eq.dlzmodBands : eq.dlzmodBands.slice(0, count + 1);
+}
+
+// Rebind hidden bands too. A channel switch can happen without leaving the page.
+function DLZMOD_eqPrefix(page, prefix) {
+  DLZMOD_eqView(page, 10);
+  try {
+    return page.eq.setPrefix(prefix);
+  } finally {
+    if (DLZMOD_rtaState.page === page) DLZMOD_eqView(page, DLZMOD_eqCount());
+  }
+}
+
+function DLZMOD_eqChanged(page) {
+  const count = DLZMOD_eqCount();
+  if (page.dlzmodEqPick) page.dlzmodEqPick.text = "EQ  1-" + count;
+  if (page.dlzmodChoices) page.dlzmodChoices.close();
+  if (DLZMOD_rtaState.page === page) {
+    DLZMOD_eqView(page, count);
+    if (typeof page.syncBandSelection === "function") page.syncBandSelection(true);
+    page.sync(true);
+    page.update();
+  }
 }
 
 // A picker in the EQ switch's label space keeps coincident nodes reachable on the XS and full-size.
 function DLZMOD_eqPicker(page) {
+  Data.regWidget("dlzmod.eqBands", () => {
+    try {
+      DLZMOD_eqChanged(page);
+    } catch (e) {
+      DLZMOD_eqView(page, 10);
+      console.error("dlzmod: EQ view:", e.message);
+    }
+  });
   return new Button(page, {
-    anchors: [18, 22], size: [90, 48], round: 6, text: "EQ  1-10", triggerOnUp: true,
+    anchors: [18, 22], size: [90, 48], round: 6, text: "EQ  1-" + DLZMOD_eqCount(), triggerOnUp: true,
     colors: [Color.buttonBg, Color.main50], textColor: Color.white, textStyle: { font: Font.font(500, "13pt") },
-    onPress: DLZMOD_eqChoices,
+    onPress: () => DLZMOD_eqChoices(page),
   });
 }
 
-function DLZMOD_eqChoices() {
+function DLZMOD_eqChoices(page) {
   const selected = DLZMOD_eqSelected(Data.get("eqBand"));
   return new PopupWindow(app, {
     w: 432, h: 220, bgColor: Color.bgPopup,
     initWidgets: function () {
-      for (let n = 1; n <= 10; n++) {
+      page.dlzmodChoices = this;
+      for (let n = 1; n <= DLZMOD_eqCount(); n++) {
         new Button(this, {
           anchors: [16 + (n - 1) % 5 * 80, 66 + (n > 5 ? 72 : 0)], size: [74, 64], round: 6,
           text: "B" + n, colors: [n === selected ? Color.main : Color.buttonBgPopup, Color.main50],
@@ -82,6 +143,7 @@ function DLZMOD_eqChoices() {
       });
     },
     onDestroy: function () {
+      if (page.dlzmodChoices === this) page.dlzmodChoices = null;
       PopupWindow.prototype.onDestroy.call(this);
       DLZMOD_repaintSoon();
     },
@@ -105,10 +167,17 @@ function DLZMOD_eqValid(values, key) {
 // Cover both a dedicated EQ preset (b1.gain) and a channel preset (eq.b1.gain).
 function DLZMOD_eqOld(v) {
   if (!v || typeof v !== "object") return v;
+  const reset = Symbol.for("dlzmod.eqReset");
+  if (v[reset]) {
+    delete v[reset];
+    return v;
+  }
   const first = Object.keys(v).find((k) => /^(eq\.)?b([1-9]|10)\.(gain|freq|q)$/.test(k));
   if (!first) return v;
   const p = first.startsWith("eq.") ? "eq." : "";
   const out = { ...v };
+  delete out["dlzmod.eqBands"];
+  delete out["eqBand"];
   for (let n = 4; n <= 10; n++) {
     const key = p + "b" + n + ".";
     if (DLZMOD_eqValid(out, key)) continue;
@@ -131,7 +200,8 @@ function DLZMOD_eqOld(v) {
 // ducking keys come from the server's own defaults (patch.py) and are added here for the app
 function DLZMOD_initKeys() {
   DLZMOD_limConv();
-  Object.entries(Object.assign({}, DLZMOD_keys(), DLZMOD_duckKeys(), DLZMOD_hpKeys())).forEach(([k, v]) => {
+  const defaults = Object.assign({}, DLZMOD_keys(), DLZMOD_duckKeys(), DLZMOD_hpKeys(), { "dlzmod.eqBands": 10 });
+  Object.entries(defaults).forEach(([k, v]) => {
     if (Data.has(k)) return;
     const conv = Data.convIn && Data.convIn[k];   // the hub's unit -> the screen's 0..1
     Data.data[k] = conv ? conv(v) : v;

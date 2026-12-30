@@ -40,6 +40,7 @@ function DLZMOD_rtaColor() {
 function DLZMOD_rtaShown(page, on) {
   if (on) {
     DLZMOD_rtaState.page = page;
+    DLZMOD_eqView(page, DLZMOD_eqCount());
     const eq = page.eq;
     if (eq) {
       eq.rtaOverlay = false;
@@ -61,6 +62,7 @@ function DLZMOD_rtaShown(page, on) {
     return;
   }
   if (page && DLZMOD_rtaState.page !== page) return;
+  if (page) DLZMOD_eqView(page, 10);
   DLZMOD_rtaState.page = null;
   DLZMOD_rtaState.prefix = "";
   DLZMOD_rtaMeasure(0);
