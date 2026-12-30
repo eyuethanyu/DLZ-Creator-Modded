@@ -22,6 +22,7 @@ const ROOT = fs.mkdtempSync(path.join(BUILD, 'ui-sandbox-test-'));
 
 const STAND_IN = `'use strict';
 const cp = require('child_process');
+const dgram = require('dgram');
 const fs = require('fs');
 const http = require('http');
 const net = require('net');
@@ -42,7 +43,12 @@ cp.exec('rm -rf /', (err) => {
     plain.listen(0, () => {
       report.web = web.address();
       report.plain = plain.address();
-      console.log('READY ' + JSON.stringify(report));
+      const udp = dgram.createSocket('udp4');
+      udp.bind(0, '0.0.0.0', () => {
+        report.udp = udp.address();
+        udp.close();
+        console.log('READY ' + JSON.stringify(report));
+      });
     });
   });
 });
@@ -131,7 +137,74 @@ function plain(port, text) {
   });
 }
 
+function checkTrace(script) {
+  const sent = [], log = [], applied = [];
+  const net = { cmd(...args) { assert.strictEqual(this, net); sent.push(args); return 123; } };
+  const data = { apply(...args) { assert.strictEqual(this, data); applied.push(args); return true; } };
+  const info = (...fields) => log.push(fields.join(' '));
+  require('vm').runInNewContext(script, { $NET: net, Data: data, console: { info } });
+  const args = { type: 'eq', name: 'EQTest', data: { 'b1.gain': 0, hidden: 'private' } };
+  assert.strictEqual(net.cmd('PRESET_WRITE', args), 123);
+  assert.deepStrictEqual(sent[0], ['PRESET_WRITE', args]);
+  assert.match(log.at(-1), /PRESET_WRITE .*0 dB/);
+  args.data['b1.gain'] = 6;
+  net.cmd('PRESET_WRITE', args, (ok) => ok);
+  assert.match(log.at(-1), /PRESET_WRITE .*6 dB/);
+  assert.strictEqual(sent[1][2](false), false);
+  assert.match(log.at(-1), /reply false/);
+  const reply = { data: { ...args.data } };
+  net.cmd('PRESET_READ', { type: 'eq', name: 'EQTest' }, function (r, id) {
+    assert.strictEqual(this, net);
+    assert.strictEqual(id, 42);
+    return this;
+  });
+  assert.strictEqual(sent[2][2].call(net, reply, 42), net);
+  assert.match(log.at(-1), /PRESET_READ reply .*6 dB/);
+  assert.strictEqual(data.apply('i.0.eq.', reply.data), true);
+  assert.deepStrictEqual(applied[0], ['i.0.eq.', reply.data]);
+  assert.match(log.at(-1), /apply .*6 dB/);
+  net.cmd('PRESET_WRITE', { ...args, name: 'private' });
+  assert.match(log.at(-1), /different name/);
+  const n = log.length;
+  net.cmd('PRESET_WRITE', { ...args, type: 'ch' });
+  net.cmd('INIT');
+  data.apply('i.1.eq.', args.data);
+  assert.strictEqual(log.length, n);
+  net.cmd('PRESET_READ', args, (r) => r);
+  assert.strictEqual(sent.at(-1)[2]({ 'b1.gain': 'private' })['b1.gain'], 'private');
+  assert.match(log.at(-1), /other/);
+  assert.ok(!log.join(' ').includes('private'));
+}
+
 async function main() {
+  await check('disk trace distinguishes model, duplicate, malformed and stale presets, leaving files alone', () => {
+    const { snapshot } = require('../dev/ui-sandbox/eq-trace');
+    assert.throws(() => snapshot(ROOT, '../'), /full or xs/);
+    for (const model of ['full', 'xs']) {
+      const sandbox = model === 'xs' ? 'sandbox' : 'sandbox-full';
+      const eq = path.join(ROOT, 'dumps', sandbox, 'srv', 'presets', 'eq');
+      const file = path.join(eq, 'EQTest.json');
+      const read = () => snapshot(ROOT, model);
+      fs.mkdirSync(eq, { recursive: true });
+      assert.match(read(), /Missing|0 matching/);
+      fs.writeFileSync(file, '{}');
+      assert.match(read(), /absent/);
+      fs.writeFileSync(file, '{');
+      assert.match(read(), /Invalid JSON/);
+      fs.writeFileSync(file, '{"b1.gain":0}');
+      assert.match(read(), / 0 dB/);
+      const original = '{"b1.gain":6,"name":"private"}';
+      fs.writeFileSync(file, original);
+      assert.strictEqual(read(), 'One EQTest.json, b1.gain 6 dB');
+      assert.strictEqual(fs.readFileSync(file, 'utf8'), original);
+      fs.writeFileSync(file, '{"b1.gain":"private"}');
+      assert.strictEqual(read(), 'One EQTest.json, b1.gain other');
+      fs.writeFileSync(file, ' '.repeat(65537));
+      assert.match(read(), /Refused/);
+      fs.writeFileSync(path.join(eq, 'EQTest (2).json'), '{"b1.gain":0}');
+      assert.match(read(), /2 matching/);
+    }
+  });
   await check('no start without DLZ_SANDBOX_ROOT', async () => {
     const code = await new Promise((ok) => cp.spawn(process.execPath, ['-r', SHIM, '-e', ''], {
       env: { ...process.env, DLZ_SANDBOX_ROOT: '' }, stdio: 'ignore' }).on('exit', ok));
@@ -146,7 +219,8 @@ async function main() {
     const W = r.web.port;
     const P = r.plain.port;
 
-    await check('both servers bound to 127.0.0.1 only', () => {
+    await check('both servers and a UDP socket bound to 127.0.0.1 only', () => {
+      assert.strictEqual(r.udp.address, '127.0.0.1');
       assert.strictEqual(r.web.address, '127.0.0.1');
       assert.strictEqual(r.plain.address, '127.0.0.1');
     });
@@ -179,6 +253,13 @@ async function main() {
       assert.strictEqual(x.status, 200);
       assert.match(x.body, /mackie index/);
       assert.match(x.body, /"#INT"/);
+      assert.doesNotMatch(x.body, /traceEq/);
+    });
+    await check('EQ trace only in a requested local page, preserving save, read and apply calls', async () => {
+      const page = await request(W, { url: '/index.html?eqtrace' });
+      const script = page.body.match(/<script>(\(function traceEq[\s\S]+?)<\/script>/);
+      assert.ok(script);
+      checkTrace(script[1]);
     });
     await check('this PC\'s own requests reach Mackie\'s server', async () => {
       for (const [host, origin] of [['127.0.0.1', undefined], ['localhost', 'http://localhost'], ['127.0.0.1:89', 'http://127.0.0.1:80']]) {
@@ -264,6 +345,10 @@ async function main() {
       const x = JSON.parse((await request(W, { url: '/__dev/model' })).body);
       assert.strictEqual(x.model, 'full');
       assert.deepStrictEqual(x.extras, ['pretend SD card', 'pretend USB stick', 'phone at http://localhost/']);
+    });
+    await check('the pretend phone gets the ordinary app', async () => {
+      const x = await request(W, { url: '/index.html?eqtrace', host: 'localhost' });
+      assert.doesNotMatch(x.body, /traceEq/);
     });
     await check('the switch: refused from the pretend phone\'s page (http://localhost with DLZ_SANDBOX_REMOTE)', async () => {
       for (const origin of ['http://localhost', 'http://localhost:80']) {

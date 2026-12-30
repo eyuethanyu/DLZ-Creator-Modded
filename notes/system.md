@@ -167,7 +167,11 @@ Confidence tags: see [architecture.md](architecture.md). Hardware and boot chain
 - modprobe.d: `blacklist mali`, `g_ether use_eem=0`, 8189fs power option [static]
 - **Hardware watchdog unused**: `CONFIG_SUNXI_WATCHDOG=y` and the DTB's `watchdog@1c20c90` is enabled,
   but `RuntimeWatchdogSec` in `/etc/systemd/system.conf` is unset and nothing else opens
-  `/dev/watchdog` [static]. A kernel hang or full lockup never reboots on its own: only the power
+  `/dev/watchdog` while the mixer runs [static]. The kernel's restart handler is this same watchdog
+  (`sunxi_wdt_restart`; the DTB has no PSCI node) [static], so a watchdog reset is most likely the
+  reset of an ordinary `systemctl reboot`: the SoC alone, its Boot ROM and boot order as at any start,
+  PMIC, card and GD32 keep their power [guess, from that]. The driver takes 16 s at most [guess, the
+  mainline driver]. A kernel hang or full lockup never reboots on its own: only the power
   button helps. (`/tmp/thread_watchdog` is something else, internal to dspserver/glesgui.)
 - **Reboot works** [device, mod card]: `systemctl reboot` over SSH, back on SSH
   after 39 s, from the SD card, eMMC read-only, evolve-node/evolve-app/dspserver/dlzmod-update/
@@ -205,6 +209,7 @@ Confidence tags: see [architecture.md](architecture.md). Hardware and boot chain
 | 22 | sshd | all | password + keys | [static] |
 | 80 | server.js (HTTP + socket.io) | all | **none** (mod: other devices only paired, #45) | [device] (`ss -ltnp`) |
 | 89 | server.js (newline-JSON) | all (mod: 127.0.0.1 and ::1) | **none** | [device] |
+| UDP 8000 | server.js, the mod's OSC (only while switched on; the port can be changed) | all | only devices allowed on the mixer's screen, by address | [static] |
 | 8011 | glesgui (WebSocket) | 127.0.0.1 only (app.js uses it) | none | [device] |
 | ? | upgradedaemon (Prologue, default 8080) | `0.0.0.0` | RSA-signed upload | [guess] |
 
@@ -228,8 +233,8 @@ Confidence tags: see [architecture.md](architecture.md). Hardware and boot chain
 - **Ports 80 and 89 give full control to anyone on the LAN**, with no authentication: every mixer
   parameter plus `FACTORY_RESET`, `FORMAT_SD/USB`, `FIRMWARE_UPDATE`. `express.static(/srv)` also
   serves `srv_data.json` and the presets [static]. Every socket.io client gets the whole state store
-  as `INIT`, `lock` included [static]. On the mod card other devices need "Control from other
-  devices" and a pairing with a PIN, and port 89 listens on loopback only ([mod.md](mod.md), "Remote
+  as `INIT`, `lock` included [static]. On the mod card other devices need Remote Control
+  on and a pairing with a PIN, and port 89 listens on loopback only ([mod.md](mod.md), "Remote
   Control", #45)
 - **Stock's file commands reach any file** [static, server.js]: `MEDIA_DELETE` and `MEDIA_RENAME`
   take a path from the client, only rewrite its `sd:`/`usb:` prefix and unlink or rename it as root
@@ -285,6 +290,7 @@ Implication: keep the mixer on a trusted LAN, and never port-forward it.
 | `/root/.sethostname`, `/root/.bt-name-set-v2` | faderlink | First-boot markers (the Bluetooth name's: [components/faderlink.md](components/faderlink.md), "Device name"; on the mod card also removed by `dlzmod-faderlink` after a rename, #17) |
 | `/var/lib/dlzmod/bt-name`, `bt-name-new` | server.js (mod) | Mod card only: the owner's Bluetooth name and a rename's request for faderlink's next start (#17, [mod.md](mod.md), "Bluetooth Name") |
 | `/run/dlzmod-faderlink/`, `/dev/shm/dlzmod-faderlink/` | `dlzmod-faderlink` (mod) | Mod card only, tmpfs: `tried` and `status` in `/run`; this boot's copy of faderlink with the owner's Bluetooth name in `/dev/shm` (`/run` is `noexec` [device]) |
+| `/run/dlzmod-clock`, `/run/dlzmod-card-told` | `dlzmod-clock`, app.js (mod) | Mod card only, tmpfs: the clock saver's sign of life, and that this start's message about an earlier card error was read (#383, [mod.md](mod.md), "A failing card") |
 | `/root/.upgrade{success,fail,failcorrupt}` | upgradedaemon | Update result, read by server.js |
 | `/root/.ndi/ndi-config.v1.json` | dspserver package / NDI_SAVE | NDI settings |
 | `/etc/udev/rules.d/touchscreen.rules` | save-calibration.sh | Touch calibration |

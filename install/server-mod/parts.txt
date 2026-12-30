@@ -26,7 +26,9 @@ dlzmod-server-headphones.js
 dlzmod-server-eqparse.js
 dlzmod-server-eqfiles.js
 dlzmod-server-eqimport.js
-# a clock that never jumps, finishing recordings without a shell, media back to read-only
+# the USB pair of each headphone's computer send, one headphone a pair
+dlzmod-server-headphone-usb.js
+# a clock that never jumps, finishing recordings without a shell, media back to read-only, size and date in the media list
 dlzmod-server-media.js
 # a recording that cannot start says why on screen
 dlzmod-server-recrefused.js
@@ -34,6 +36,10 @@ dlzmod-server-recrefused.js
 dlzmod-server-tabicon.js
 # the originals not served, Remote Control: pairing, PIN, cookies, the remote page
 dlzmod-server-remote.js
+# OSC: its packets, the socket, the devices allowed to control the mixer, the limits
+dlzmod-server-oscnet.js
+# OSC: what each address does in the mixer, and the changes sent back
+dlzmod-server-osc.js
 # recordings and logs over the network, the recordings list
 dlzmod-server-files.js
 # a recording split into pieces, downloaded as one WAV
@@ -48,6 +54,10 @@ dlzmod-server-backup.js
 dlzmod-server-settingsfile.js
 # reading a settings file: the tar checks
 dlzmod-server-settingstar.js
+# Save Settings, Load Settings from the SD card or a USB stick: files on the media, on the mixer's own screen
+dlzmod-server-mediafiles.js
+# Save Logs: the logs in one text file, without secrets
+dlzmod-server-savelogs.js
 # port 89 on loopback, the Network panel: Wi-Fi state and commands
 dlzmod-server-network.js
 # Mixer Name (the hostname)
