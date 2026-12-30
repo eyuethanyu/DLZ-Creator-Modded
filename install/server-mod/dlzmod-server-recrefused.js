@@ -16,20 +16,26 @@ function DLZMOD_recMedium(dest, get) {
   return s === 2 ? "unsupported" : s === 1 ? "" : "none";
 }
 
-// true when less than a minute of recording is left on the medium: the margin stock itself calls
-// CARD FULL (its free-space check), 1152 kB per second and channel at 24 bit / 48 kHz. A df that fails
-// counts as room: stock starts then, as before. 3 s at most: the press waits for it, and a card that
-// hangs must not hold the start up for long. A df stuck in the kernel ignores its own time limit
-// (it cannot be killed), so the wait for it ends by itself a little later
-async function DLZMOD_recFull(mount, channels, limit = 3500) {
+// a medium's free space in KB; null when df fails. 3 s at most: a press waits for it, and a card that
+// hangs must not hold it up for long. A df stuck in the kernel ignores its own time limit (it cannot be
+// killed), so the wait for it ends by itself a little later
+async function DLZMOD_mediaFree(mount, limit = 3500) {
   let timer;
   const r = await Promise.race([DLZMOD_run("/usr/bin/df", ["-k", mount], "", 3000),
     new Promise((resolve) => (timer = setTimeout(() => resolve({ ok: false }), limit)))]);
   clearTimeout(timer);
-  if (!r.ok) return false;
+  if (!r.ok) return null;
   const row = (r.out.split("\n")[1] || "").split(/\s+/);
   const free = Number(row[3]);
-  return Number.isFinite(free) && free <= 60 * (1152e3 * channels / 8 / 1024);
+  return Number.isFinite(free) ? free : null;
+}
+
+// true when less than a minute of recording is left on the medium: the margin stock itself calls
+// CARD FULL (its free-space check), 1152 kB per second and channel at 24 bit / 48 kHz. A df that fails
+// counts as room: stock starts then, as before
+async function DLZMOD_recFull(mount, channels, limit) {
+  const free = await DLZMOD_mediaFree(mount, limit);
+  return free !== null && free <= 60 * (1152e3 * channels / 8 / 1024);
 }
 
 // the reason a failed start gives: util-linux says "is write-protected" for a remount of a card
@@ -52,6 +58,10 @@ function DLZMOD_recRefused(bus, why, dest) {
 // press (the record key, the screen, a browser) in that time would start a second take. The running
 // start's own object, null when there is none
 let DLZMOD_recStarting = null;
+
+function DLZMOD_recStartRuns() {
+  return !!DLZMOD_recStarting;
+}
 
 // REC_START and the record key's start (patched: stock's A() is `stock`, with `mount` the medium's
 // mount point). Looks before stock does anything, and after: a start that throws or returns without

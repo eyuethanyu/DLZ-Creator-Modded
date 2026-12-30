@@ -67,7 +67,7 @@ backup the installer makes.
    and which to run for which change: [tests/README.md](../tests/README.md). GitHub runs the unit
    tests, that they call every mod function (`tests/coverage.js`), the code `patch.py` adds as
    pinned (`tests/golden.py`), `guards.sh`, `update-checks.sh`, the `mixer-ssh` skill's read-only guard
-   (`test-guard.sh`), a syntax check of every script, ShellCheck at error level on every shell
+   (`test-guard.sh`), the check of the rules for AI tools (`tests/rules-check.js`), a syntax check of every script, ShellCheck at error level on every shell
    script and the installer's scripts parsed by `busybox sh` on each push and pull request
    (`.github/workflows/checks.yml`); Ruff, ESLint and ShellCheck warnings in `install/` and `tests/update.sh` fail it too.
 4. **Look at the UI on the PC**: `bash dev/ui-sandbox.sh` (Git Bash) serves the mixer's UI with the
@@ -98,8 +98,9 @@ organised: "GitHub workflow" below and [CONTRIBUTING.md](../CONTRIBUTING.md).
 | `vendor/` | Third-party U-Boot, downloaded in Setup (git-ignored) |
 | `build/` | Generated images/scripts (git-ignored) |
 | `dumps/` | Data read from the device (git-ignored, never share) |
-| `.github/` | Issue templates (bug, feature, help with an install), the pull request template, `CODEOWNERS` (who reviews) and the checks GitHub runs on every push and pull request (`workflows/checks.yml`: unit tests, key guards, updater checks, the SSH skill's read-only guard, the release notes and their Discord message, script syntax), the draft release a version tag makes, with the release files built and signed (`workflows/release.yml`, "Releases" step 5) and the message in Discord when a release is published (`workflows/announce.yml`) |
-| `.claude/skills/` | Workflows for Claude Code: the device review, the UI sandbox, SSH to your mixer, the release build, the USB audio check (`audio-check`, with `dev/usbloop.py`) |
+| `.github/` | Issue templates (bug, feature, help with an install), the pull request template, `CODEOWNERS` (who reviews) and the checks GitHub runs on every push and pull request (`workflows/checks.yml`: unit tests, key guards, updater checks, the SSH skill's read-only guard, the release notes and their Discord message, script syntax), the draft release a version tag makes, with the release files built and signed (`workflows/release.yml`, "Releases" step 5), the message in Discord when a release is published (`workflows/announce.yml`) and the box "This is an older version" on the releases before it (`workflows/older-box.yml`), and the check of the rules for AI tools on pull requests (`workflows/rules.yml`, `rules-check.js`) |
+| `AGENTS.md`, `CLAUDE.md` | The rules for work with an AI tool: `AGENTS.md` for every tool, `CLAUDE.md` loads it and adds how the maintainer works with Claude Code |
+| `.claude/skills/` | Step-by-step guides, skills in Claude Code and plain text for any other tool (`AGENTS.md` says which for which work): the device review, the UI sandbox, SSH to your mixer, the release build, the USB audio check (`audio-check`, with `dev/usbloop.py`) |
 
 ## Notes
 
@@ -112,6 +113,7 @@ organised: "GitHub workflow" below and [CONTRIBUTING.md](../CONTRIBUTING.md).
 | `notes/modding-guide.md` | Ground rules, brick risks, hook points, what is not possible, mod recipe, dev loop, pitfalls |
 | `notes/mod.md` | What the mod changes on the card: units and guards, patches, mod settings, Wi-Fi and SSH, the card gate |
 | `notes/updates.md` | Release files, the drop-in update and its sandbox, versions and channels, signing keys, update paths not built yet |
+| `notes/v1.0.md` | What v1.0.0 brings and why it is a normal update; which settings are where, and what the settings file holds |
 | `notes/hardware.md` | Hardware, device tree, boot chain, eMMC layout, SD slot |
 | `notes/open-questions.md` | What still needs the live device |
 | `notes/installer.md` | The on-device installer: boot route, design decisions, copy and compare, safe U-Boot, device runs |
@@ -311,8 +313,8 @@ release image trusts only the release keys: use a second microSD for development
 1. Install it from a dev installer image (`install/release/mkpackage.sh` and `mkinstaller.sh`,
    without `RELEASE=1`, with your own `DLZMOD_SIGNING_KEYS`), or build it with `build-sd.sh` and an
    SSH key in `sd.env` (above).
-2. On the mixer's screen (Settings, DLZ Creator Modded, Network): connect Wi-Fi, turn SSH on with
-   "Keep on after a restart".
+2. On the mixer's screen (Settings, DLZ Creator Modded, Network): connect Wi-Fi, turn Remote Login (SSH) on
+   with "Keep On After a Restart".
 3. Make a key only for the dev card, without a passphrase (Git Bash, once):
    `ssh-keygen -t ed25519 -N '' -C dlz-dev-card -f ~/.ssh/dlz-dev`. Without a passphrase `push.sh`
    and the `mixer-ssh` skill (`dlz-ssh.sh key`) log in unattended, also from Claude Code; the file
@@ -321,7 +323,7 @@ release image trusts only the release keys: use a second microSD for development
    never asks for anything: a key with a passphrase goes into `ssh-agent` first, and the dev key is
    used as `mkkeys.sh` makes it (without a passphrase).
 5. Put the key on the card: `bash dev/cardkey.sh`, in your own Git Bash window (it asks for a
-   password, so not through Claude Code). It forgets the old card's host key
+   password, so not through an AI tool). It forgets the old card's host key
    (`~/.ssh/known_hosts` and `push.sh`'s own list), shows the new one, asks once for the SSH password
    from step 2 and adds the key (logging in with the password only: the mixer allows 3 tries, and an
    SSH agent with several keys uses them up before it), then checks a key login. **After every new
@@ -378,7 +380,7 @@ checkout's log: `DLZ_NETLOG_DIR=<repo>/build/device-logs`. The pin log (pins, sc
 load and memory, for #257 and #8) is the mod's Diagnostic Logging (Mod tab, #302), on a dev card as
 on any mixer: its lines arrive in the network log too. It turns itself off after 7 days of use (time
 switched on, `DLZMOD_DIAG_DAYS`): for a longer hunt turn it on again before then. A card that still
-has the old dev unit (`dev/pinlog.sh on`, before #305) runs both pin logs while Diagnostics is on; remove it
+has the old dev unit (`dev/pinlog.sh on`, before #305) runs both pin logs while Diagnostic Logging is on; remove it
 once over SSH: `systemctl disable --now dlzdev-pinlog.service; rm -f
 /etc/systemd/system/dlzdev-pinlog.service /usr/local/sbin/dlzdev-pinlog; systemctl daemon-reload`.
 
@@ -479,7 +481,7 @@ Keep lasting knowledge in the notes and link to it from each issue.
   positive and checks pass on the current head.
 - **On the mixer before the merge**: only for a PR that changes the mod or anything else that runs
   on the mixer (the app or server mod, `patch.py`, units, the updater, `install/**`); docs and DEV
-  PRs go straight from the review to the merge. Such a PR goes `/pr` → `/code-review` → fixes →
+  PRs go straight from the review to the merge. Such a PR goes: open it → `/code-review` → fixes →
   device review (`.claude/skills/device-review`, at the change's tier, on the PR's final diff) → a
   drop-in of the PR branch on the dev card (`dev/push.sh`, "Dev card" above), where the maintainer
   looks at it → merge. A PR with several issues follows this process once. For each fix from
@@ -553,7 +555,10 @@ Keep lasting knowledge in the notes and link to it from each issue.
      refuses notes that still say "Before publishing, replace this line" or have no highlights (fix
      them, then re-run the failed job; a re-run of a job that posted posts again), skips
      test releases and tags that are not on `main`, and posts nothing without the `DISCORD_WEBHOOK` secret (set once by the maintainer:
-     `gh secret set DISCORD_WEBHOOK`; the webhook URL is never in the repo). The release key is in
+     `gh secret set DISCORD_WEBHOOK`; the webhook URL is never in the repo). It also puts the box "This is
+     an older version", with a link to the latest release, above the notes of every older release that
+     has none (`.github/workflows/older-box.yml`, `install/release/older-box.sh`): nothing to do by hand;
+     a failed run can be re-run, and editing notes posts nothing in Discord. The release key is in
      the environment `release` (secrets `DLZMOD_RELEASE_KEY`, the key file, and `DLZMOD_SIGNING_PASS`,
      set once by the maintainer, `gh secret set <name> --env release`; it only runs for `v*` tags and
      only after approval; only the package's build sees the key, #179); the spare key `release2` never goes to GitHub: a withdrawal release (#63)

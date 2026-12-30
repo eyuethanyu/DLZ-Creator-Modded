@@ -61,7 +61,7 @@ function DLZMOD_hpReady(now = Date.now()) {
 // on selection, including when a browser changes headphone without closing PageAux.
 function DLZMOD_hpButton(page, x) {
   return new E1Button(page, {
-    anchors: [x, DLZMOD_hpSoloY()], size: [44, 44], text: "EQ", jack: 0,
+    anchors: [x, DLZMOD_hpSoloY()], size: [44, 40], text: "EQ", jack: 0,
     textStyle: { font: Font.font(500, "13pt") },
     onPress: () => DLZMOD_hpReady() && DLZMOD_hpOpen(page.dlzmodEq.jack),
   });

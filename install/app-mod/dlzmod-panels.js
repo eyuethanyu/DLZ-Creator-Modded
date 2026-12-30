@@ -6,11 +6,36 @@ function DLZMOD_panelH() {
   return 388;
 }
 
-// text row of the Mod page's panels: title, grey line below
+// how the Mod page writes an explanation or a status, readable at arm's length (o: what differs)
+function DLZMOD_note(o) {
+  return Object.assign({ color: Color.text, font: Font.font(500, "12pt"), align: "left", valign: "middle" }, o);
+}
+
+// text row of the Mod page's panels: title, explanation below
 function DLZMOD_paintRow(t, x, y, title, sub, max, subColor) {
   t.drawText(title, x, y - 12, { color: Color.white, font: Font.font(500, "16pt"), align: "left", valign: "middle" });
-  if (sub) t.drawText(sub, x, y + 14, { color: subColor || "#888888", font: Font.font(500, "12pt"), align: "left",
-    valign: "middle", max: max });
+  if (sub) t.drawText(sub, x, y + 14, DLZMOD_note({ color: subColor || Color.text, max: max }));
+}
+
+// a button on the mod's own pages and popups: Mackie's size, with white text as on Mackie's Channel page
+// (E1Button's own is grey on grey, hard to read from a distance)
+function DLZMOD_button(parent, p) {
+  return new E1Button(parent, Object.assign({ textColor: Color.white }, p));
+}
+
+// a button's colours by what it does. "go": the normal next step, Mackie's green; "delete": it deletes or
+// replaces something, red as in Mackie's Factory Reset. The rest stays grey
+function DLZMOD_buttonColors(look) {
+  return look === "go" ? [Color.confirm, Color.main] : [Color.deny, Color.red];
+}
+
+// a button of a question (askConfirm, PopupConfirm), named after what it does; look: DLZMOD_buttonColors, or
+// none for Cancel and Later. Without onPress Mackie's own: the first runs the question's func, each closes it
+function DLZMOD_popupButton(text, look, onPress) {
+  const b = { text: text, textColor: Color.white, textStyle: { font: Font.font(600, "16pt") } };
+  if (look) b.colors = DLZMOD_buttonColors(look);
+  if (onPress) b.onPress = onPress;
+  return b;
 }
 
 // Mackie's window, a line on top in the Mod page's colour, the title
@@ -72,11 +97,11 @@ function DLZMOD_screenPanel(parent, x, y, w) {
     },
     paint: function (t) {
       DLZMOD_paintPanel(this, t, "Screen", Color.white, Font.font(500, "20pt"));
-      const grey = { color: "#888888", font: Font.font(500, "12pt"), align: "left", valign: "middle", max: this.w - 48 };
-      t.drawText("Hide header", 24, this.hideHeader.geomCenterY(),
+      t.drawText("Hide Header", 24, this.hideHeader.geomCenterY(),
         { color: Color.white, font: Font.font(500, "16pt"), align: "left", valign: "middle" });
-      t.drawText("Status icons at the top of the screen", 24, 136, grey);
-      t.drawText("Messages still show for a moment", 24, 156, grey);
+      t.drawText("The bar with the status icons", 24, 136, DLZMOD_note({ max: this.w - 48 }));
+      t.drawText("Messages still show", 24, 160, DLZMOD_note({ max: this.w - 48 }));
+      const grey = DLZMOD_note({ max: this.w - 48 });
       t.drawText("EQ bands", 24, 193,
         { color: Color.white, font: Font.font(500, "16pt"), align: "left", valign: "middle" });
       t.drawText("Bypassing higher bands can", 24, 332, { ...grey, color: Color.white });
@@ -155,15 +180,14 @@ function DLZMOD_coloursPanel(parent, x, y, w) {
       t.drawText("Contrast", 28, 40 + swH / 2, label);
       t.drawText("Background", 28, 246 + swH / 2, label);
       t.drawText("Color", 28, 138 + swH / 2 - 10, label);
-      t.drawText("Faders, meters,", 28, 138 + swH / 2 + 14, Object.assign({}, small, { align: "left" }));
-      t.drawText("what is selected", 28, 138 + swH / 2 + 32, Object.assign({}, small, { align: "left" }));
+      t.drawText("Faders, meters,", 28, 138 + swH / 2 + 15, DLZMOD_note());
+      t.drawText("what is selected", 28, 138 + swH / 2 + 36, DLZMOD_note());
       // a two-word name on two lines
       const names = (list, row) => list.forEach((c, i) => (c ? c[0] : "Default").split(" ").forEach((word, j, all) =>
         t.drawText(word, left + i * (sw + gap) + sw / 2, row + swH + 13 + j * 15 - (all.length - 1) * 2, small)));
       names(DLZMOD_bgColors(), 246);
       names(DLZMOD_faderColors(), 138);
-      if (!local) t.drawText("Set on the mixer's screen", w - 28, 328 + 24, { color: "#bdbdbd", font: Font.font(500, "12pt"),
-        align: "right", valign: "middle" });
+      if (!local) t.drawText("Set on the mixer's screen", w - 28, 328 + 24, DLZMOD_note({ align: "right" }));
     },
   });
 }
@@ -198,7 +222,7 @@ function DLZMOD_metersPanel(parent, x, y, w) {
     _constructor: function () {
       // big touch targets: the whole width inside the 28 px margins
       const inner = w - 56, item3 = inner / 3 | 0, item2 = (inner - 40) / 4 | 0;
-      this.meterMode = DLZMOD_switchBox(this, 28, 124, 52, "dlzmod.meterMode", ["Mackie", "Both", "Before fader"], item3, "15pt");
+      this.meterMode = DLZMOD_switchBox(this, 28, 124, 52, "dlzmod.meterMode", ["Mackie", "Both", "Before Fader"], item3, "15pt");
       // the "before the fader" bar's look, only with Both (the other modes have no second bar)
       // "Green" is the meters' colour: with an own colour its name
       const preNames = () => {
@@ -223,10 +247,10 @@ function DLZMOD_metersPanel(parent, x, y, w) {
       const max = this.w - 56;
       const mode = DLZMOD_meterModeNow();
       // Mackie's main meter is before the master fader (DLZMOD_vuSet)
-      DLZMOD_paintRow(t, 28, 92, "Level meters", ["As Mackie shows them: after the fader, the main meter before",
-        "After the fader, with the level before the fader dimmed behind", "Before the fader"][mode] || "", max);
-      if (mode === 1) DLZMOD_paintRow(t, 28, 212, "Before-fader bar", "Its colour and strength", max);
-      DLZMOD_paintRow(t, 28, this.meterMarks.geomCenterY(), "Meter marks",
+      DLZMOD_paintRow(t, 28, 92, "Level Meters", ["After the fader, the main meter before it",
+        "After the fader, with the level before it dimmed behind", "Before the fader"][mode] || "", max);
+      if (mode === 1) DLZMOD_paintRow(t, 28, 212, "Before-Fader Bar", "", max);
+      DLZMOD_paintRow(t, 28, this.meterMarks.geomCenterY(), "Meter Marks",
         "Yellow and red zones, dB marks and numbers", this.w - 28 - 120);
     },
   });
@@ -276,11 +300,9 @@ function DLZMOD_aboutUpdatesCard(about, cw) {
       t.drawText("Automatic Update Check", 24, about.auto.geomCenterY(),
         { color: Color.white, font: Font.font(500, "16pt"), align: "left", valign: "middle" });
       const [text, color] = DLZMOD_updateRow();
-      t.drawText(text, 24, 198, { color: color || "#888888", font: Font.font(500, "12pt"), align: "left",
-        valign: "middle", max: max });
+      t.drawText(text, 24, 198, DLZMOD_note({ color: color || Color.text, max: max }));
       if (about.usb.visible) {
-        t.drawText(DLZMOD_usbHint(), this.w / 2 | 0, this.h - 24,
-          { color: "#666666", font: Font.font(500, "12pt"), align: "center", max: max });
+        t.drawText(DLZMOD_usbHint(), this.w / 2 | 0, this.h - 21, DLZMOD_note({ align: "center", max: max }));
       }
     },
   });
@@ -295,16 +317,14 @@ function DLZMOD_aboutLogsCard(about, w, cw) {
       const max = this.w - 48;
       // the installer's backup on the card
       const [bkText, bkColor] = DLZMOD_backupRow();
-      DLZMOD_paintRow(t, 24, 96, "Backup of the internal memory", bkText, max, bkColor);
+      DLZMOD_paintRow(t, 24, 96, "Installer's Backup", bkText, max - (about.bk.visible ? 142 : 0), bkColor);
       if (DLZMOD_backupState().present) {
-        t.drawText("Copy it to a computer and keep it private", 24, 136,
-          { color: "#888888", font: Font.font(500, "12pt"), align: "left", valign: "middle", max: max });
+        t.drawText("Copy it to a computer and keep it private", 24, 134, DLZMOD_note({ max: max }));
       }
-      DLZMOD_paintRow(t, 24, 248, DLZMOD_external() ? "Logs" : "Diagnostic Logging",
-        DLZMOD_external() ? "The card's logs, for a bug report" : "Logs every start in detail, for a fault",
-        max);
+      DLZMOD_paintRow(t, 24, 248, "Logs", "For a bug report", max);
+      // the credit, no explanation: smaller, as it would not fit otherwise
       t.drawText("Unofficial mod · github.com/Oulsen/DLZ-Creator-Modded", this.w / 2 | 0, this.h - 24,
-        { color: "#666666", font: Font.font(500, "12pt"), align: "center", max: max });
+        DLZMOD_note({ align: "center", max: max }));
     },
   });
 }
@@ -314,75 +334,87 @@ function DLZMOD_aboutUpdateButtons(about, cw) {
   const L = about.left, full = cw - 48;
   // Check for Updates... (Download Update... once a new version is found); below it Install
   // Update... (the mixer's own screen) or Upload Update... (a browser), the check by itself
-  about.check = new E1Button(L, {
+  about.check = DLZMOD_button(L, {
     anchors: [24, 222], size: [full, 56], text: "Check for Updates...",
     onPress: () => DLZMOD_releasePress(),
     getState: function () {
       this.enabled = !DLZMOD_relOffline();
     },
   });
-  about.install = new E1Button(L, {
+  about.install = DLZMOD_button(L, {
     anchors: [24, 290], size: [full, 56], text: "Install Update...",
     onPress: () => DLZMOD_askUpdate(DLZMOD_updatePending()),
   });
-  // From USB Stick... (the mixer's own screen; not while an update waits for Install)
-  about.usb = new E1Button(L, {
-    anchors: [24, 290], size: [full, 56], text: "From USB Stick...",
+  // From USB Drive... (the mixer's own screen; not while an update waits for Install)
+  about.usb = DLZMOD_button(L, {
+    anchors: [24, 290], size: [full, 56], text: "From USB Drive...",
     visible: !DLZMOD_external(), onPress: () => DLZMOD_usbPress(),
     getState: function () {
       this.enabled = DLZMOD_usbReady();
     },
   });
-  // a stick in or out: the button and the line under it
+  // a drive in or out: the button and the line under it
   Data.regWidget("usb", () => about.update());
-  about.upload = new E1Button(L, {
+  about.upload = DLZMOD_button(L, {
     anchors: [24, 290], size: [full, 56], text: "Upload Update...",
     visible: DLZMOD_external(), onPress: () => DLZMOD_uploadPick(),
   });
   about.auto = DLZMOD_switch(L, cw, 128, "dlzmod.updateAuto", () => about.update());
   // the installed version's notes again, as after its update (none stamped in: no button)
-  about.notes = new E1Button(L, {
+  about.notes = DLZMOD_button(L, {
     anchors: [cw - 24 - 150, 73], size: [150, 46], text: "What's New",
     visible: !!DLZMOD_versionNotes(),
     onPress: () => DLZMOD_releaseNotes({ version: DLZMOD_version(), notes: DLZMOD_versionNotes() }),
   });
   // back to the version before the last update (the mixer's own screen), next to the button
   // under Check for Updates
-  about.back = new E1Button(L, {
+  about.back = DLZMOD_button(L, {
     anchors: [24, 290], size: [full, 56], text: "Go Back...",
     onPress: () => DLZMOD_askRevert(DLZMOD_updateRevertable()),
   });
 }
 
-// the Backup and Logs card's buttons, set on the panel (about.bk, .diag, .logs)
+// the Backup and Logs card's buttons, set on the panel (about.bk, .diag, .saveLogs, .logs, and the
+// settings' two: .svSettings and .openSettings, in a browser .dlSettings and .ldSettings)
 function DLZMOD_aboutLogButtons(about, cw) {
-  const R = about.right, full = cw - 48;
-  // Delete Backup..., only on the mixer's own screen and while there is a backup to delete
-  about.bk = new E1Button(R, {
-    anchors: [24, 152], size: [full, 56], text: "Delete Backup...", visible: false,
+  const R = about.right, full = cw - 48, half = (full - 12) / 2 | 0, diagW = 230;
+  // Delete the backup, next to its row, only on the mixer's own screen and while there is a backup to delete
+  about.bk = DLZMOD_button(R, {
+    anchors: [cw - 24 - 130, 73], size: [130, 46], text: "Delete...", visible: false,
     onPress: () => DLZMOD_askBackupDelete(),
     getState: function () {
       this.enabled = !DLZMOD_backupState().busy;
     },
   });
-  // Diagnostic Logging on or off (the mixer's own screen; the server takes it from there
-  // only), its state on the button; in a browser the logs to download instead
-  about.diag = new E1Button(R, {
-    anchors: [24, 280], size: [full, 56], text: DLZMOD_diagLabel(),
+  // Diagnostic Logging on or off, its state on the button, and Save Logs (the mixer's own screen; the
+  // server takes both from there only); in a browser the logs to download instead
+  about.diag = DLZMOD_button(R, {
+    anchors: [24, 280], size: [diagW, 56], text: DLZMOD_diagLabel(),
     visible: !DLZMOD_external(), onPress: () => DLZMOD_askDiag(),
   });
-  about.logs = new E1Button(R, {
-    anchors: [24, 280], size: [full, 56], text: "Download Logs...",
+  about.saveLogs = DLZMOD_button(R, {
+    anchors: [24 + diagW + 12, 280], size: [full - diagW - 12, 56], text: "Save Logs...",
+    visible: !DLZMOD_external(), onPress: () => DLZMOD_askSaveLogs(),
+  });
+  about.logs = DLZMOD_button(R, {
+    anchors: [24, 280], size: [full, 56], text: "Download Logs",
     visible: DLZMOD_external(), onPress: () => DLZMOD_downloadLogs(),
   });
-  // the mixer's settings as a file and back, in a browser (Load only prepares them: the mixer's own
-  // screen confirms); where Delete Backup is on the screen
-  const half = (full - 12) / 2 | 0;
-  about.dlSettings = new E1Button(R, {
-    anchors: [24, 152], size: [half, 56], text: "Download Settings...",
+  // the mixer's settings as a file and back: on the screen to and from the SD card or a USB drive
+  about.svSettings = DLZMOD_button(R, {
+    anchors: [24, 152], size: [half, 56], text: "Save Settings...",
+    visible: !DLZMOD_external(), onPress: () => DLZMOD_askSaveSettings(),
+  });
+  about.openSettings = DLZMOD_button(R, {
+    anchors: [24 + half + 12, 152], size: [half, 56], text: "Load Settings...",
+    visible: !DLZMOD_external(), onPress: () => DLZMOD_loadSettingsList(),
+  });
+  // in a browser as a download and an upload (Load only prepares them: the mixer's own screen confirms)
+  about.dlSettings = DLZMOD_button(R, {
+    anchors: [24, 152], size: [half, 56], text: "Download Settings",
     visible: DLZMOD_external(), onPress: () => DLZMOD_downloadSettings(),
   });
-  about.ldSettings = new E1Button(R, {
+  about.ldSettings = DLZMOD_button(R, {
     anchors: [24 + half + 12, 152], size: [half, 56], text: "Load Settings...",
     visible: DLZMOD_external(), onPress: () => DLZMOD_settingsPick(),
   });
@@ -404,7 +436,7 @@ function DLZMOD_aboutSetText(b, text) {
   }
 }
 
-// the row under Check for Updates: Install, From USB Stick or Upload Update, and Go Back next to
+// the row under Check for Updates: Install, From USB Drive or Upload Update, and Go Back next to
 // it when there is a version to go back to; one alone takes the whole width
 function DLZMOD_aboutButtonRow(about, cw) {
   const full = cw - 48, gap = 12;
@@ -412,7 +444,7 @@ function DLZMOD_aboutButtonRow(about, cw) {
   // (three only next to an update that did not install before: short names, or they would not fit)
   const three = shown.length > 2;
   DLZMOD_aboutSetText(about.install, three ? "Install..." : "Install Update...");
-  DLZMOD_aboutSetText(about.usb, three ? "From USB..." : "From USB Stick...");
+  DLZMOD_aboutSetText(about.usb, three ? "From USB..." : "From USB Drive...");
   const bw = shown.length > 1 ? (full - gap * (shown.length - 1)) / shown.length | 0 : full;
   let bx = 24;
   // (anchors: Mackie's layout places a widget by them again later)

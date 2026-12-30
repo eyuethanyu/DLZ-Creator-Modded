@@ -9,6 +9,7 @@
 //   opens in the on-device layout (#INT), stretched like the device panel
 'use strict';
 const cp = require('child_process');
+const dgram = require('dgram');
 const fs = require('fs');
 const net = require('net');
 const path = require('path');
@@ -428,6 +429,10 @@ http.Server.prototype.emit = function (event, req, res) {
       .replace('<script src="app.js">', FORCE_INT + '\n  <script src="app.js">')
       .replace('</head>', PANEL_ASPECT + '\n</head>');
     if (!/[?&]novu\b/.test(req.url)) html = html.replace('</body>', FAKE_VU + '\n</body>');
+    if (req.url === '/index.html?eqtrace') {
+      const script = '(' + require('./eq-trace').traceEq.toString() + ')($NET, Data)';
+      html = html.replace('</body>', () => '<script>' + script + '</script>\n</body>');
+    }
     res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
     res.end(html);
     return true;
@@ -444,6 +449,11 @@ const listen = net.Server.prototype.listen;
 net.Server.prototype.listen = function (...args) {
   if (typeof args[0] === 'number' && typeof args[1] !== 'string') args.splice(1, 0, '127.0.0.1');
   return listen.apply(this, args);
+};
+// OSC (dlzmod-server-oscnet.js) binds UDP to every interface, with the address given
+const bind = dgram.Socket.prototype.bind;
+dgram.Socket.prototype.bind = function (port, address, ...rest) {
+  return bind.call(this, port, '127.0.0.1', ...(typeof address === 'function' ? [address] : rest));
 };
 
 // Port 89 is a plain socket (one JSON command per line), so the Host/Origin check above does not

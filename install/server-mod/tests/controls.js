@@ -144,7 +144,7 @@ test("EQ: reverse while feedback is in flight, including a clamped turn on the f
 // #23: a level from faderlink goes to the channel its knob (XS) or fader (full-size) is set to
 test("controls: patch.py remaps a message before stock's key loop, on socket.io connections only", () => {
   const src = fs.readFileSync(path.join(INSTALL, "patch.py"), "utf8");
-  assert.ok(/"DLZMOD_sleepKeys\(e,t\);DLZMOD_ctlRemap\(e,t\);DLZMOD_linkMirror\(e,t\);for\(const\[a,i\]of Object\.entries\(e\)\)/.test(src), "before the loop");
+  assert.ok(/"DLZMOD_sleepKeys\(e,t\);DLZMOD_ctlRemap\(e,t\);DLZMOD_linkMirror\(e,t\);DLZMOD_hpUsbSwap\(e,t\);for\(const\[a,i\]of Object\.entries\(e\)\)/.test(src), "before the loop");
   assert.ok(src.includes("t.send.dlzmodSio=!0;"), "socket.io connections stamped");
 });
 test("controls: a knob or fader moves its level to the chosen channel, both models", () => {

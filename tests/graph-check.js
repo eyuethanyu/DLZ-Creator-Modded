@@ -13,8 +13,10 @@
 // - Mackie's VU groups as they were
 // - Bands 4-10 right after every band 3 on the same buffer, each on its own keys and nothing else
 //   on those keys. The checks above run without these extra filters.
-// - #60: each headphone's solo by its Hear Solo key, its computer send on its own USB pair; the
-//   checks above see those blocks put back as stock's
+// - #60: each headphone's solo by its Hear Solo key, its computer send on the USB pair chosen for it;
+//   the checks above see those blocks put back as stock's. What each of the 14 USB slots holds at the
+//   end of a cycle, over every way to give the headphones their pairs, sends on and off: the default
+//   as without a choice, a pair no send uses silent
 // - #18: each mic into the ducking trigger buffer by its key, one AutoDuckSource on that buffer after
 //   the mics, every AutoDuck on its strip's key and the settings; the checks above see those blocks
 //   put back as stock's
@@ -107,17 +109,17 @@ const check = (ok, what) => {
 };
 
 // #60 the headphones: solo on each headphone whose Hear Solo (a.N.dlzmodSolo) is on, where stock has
-// headphone 1 only, and each headphone's computer send on its own USB pair (2 + 2N, 3 + 2N), where
-// stock has all on USB 3/4 (usbOuts 2, 3). Only these two expressions change, so the blocks are
-// checked and put back as stock's for the checks below
+// headphone 1 only, and each headphone's computer send on the USB pair its key names
+// (DLZMOD_hpUsbOut), where stock has all on USB 3/4 (usbOuts 2, 3). Only these two expressions change,
+// so the blocks are checked and put back as stock's for the checks below
 const SOLO = /\(\(@a\.(\d+)\.dlzmodSolo && \(/;
-const SEND = /^@a\.(\d+)\.send2usb && !@settings\.rec\.toComputer\? usbOuts\[(\d+)\] : temp$/;
+const SEND = /^@a\.(\d+)\.send2usb && !@settings\.rec\.toComputer\? (usbOuts\[DLZMOD_hpUsbOut\((\d+), ([01]), @a\.(\d+)\.dlzmodUsb\)\]) : temp$/;
 // At the end of the graph every mix, intercom, level, mute, tone and digital copy has
 // already run. Require the exact solo destinations before accepting the physical EQ.
 const hpProcessing = (b) => JSON.stringify(b.p).includes("@dlzmod.hp.");
-const beforeHp = patched.blocks;
-const hpChains = beforeHp.filter(hpProcessing);
-const firstHp = beforeHp.findIndex(hpProcessing);
+const usbBlocks = patched.blocks;
+const hpChains = usbBlocks.filter(hpProcessing);
+const firstHp = usbBlocks.findIndex(hpProcessing);
 patched.blocks = patched.blocks.filter((b) => !hpProcessing(b));
 const hpSolo = [], hpSend = [], hpOutputs = [];
 patched.blocks = patched.blocks.map((b) => {
@@ -128,9 +130,8 @@ patched.blocks = patched.blocks.map((b) => {
     hpOutputs.push(b.buf);
     p.src = p.src.replace(SOLO, `(((${m[1]} == 0) && (`);
   } else if (b.type === "CopyTo" && (m = SEND.exec(p.dest || ""))) {
-    const hp = +m[1], slot = +m[2];
-    hpSend.push([hp, slot]);
-    p.dest = p.dest.replace(`usbOuts[${slot}]`, `usbOuts[${slot - 2 * hp}]`);
+    hpSend.push([m[1], m[3], m[5]].every((n) => n === m[1]) ? [+m[1], +m[4]] : [m[0]]);
+    p.dest = p.dest.replace(m[2], `usbOuts[${2 + +m[4]}]`);
   } else return b;
   return Object.assign({}, b, { p });
 });
@@ -138,8 +139,66 @@ const nhp = new Set(stock.blocks.filter((b) => /@a\.\d+\.send2usb/.test(b.p.dest
 const pairs = (n) => [...Array(n).keys()].flatMap((i) => [i, i]);
 check(nhp >= 2 && JSON.stringify(hpSolo) === JSON.stringify(pairs(nhp)),
   `headphones: solo on each of the ${nhp} by its Hear Solo, left and right (${hpSolo.join(" ")})`);
-check(JSON.stringify(hpSend) === JSON.stringify(pairs(nhp).map((i, k) => [i, 2 + 2 * i + (k % 2)])),
-  `headphones: each computer send on its own USB pair (${hpSend.map(([i, s]) => `${i + 1}:${s + 1}`).join(" ")})`);
+check(JSON.stringify(hpSend) === JSON.stringify(pairs(nhp).map((i, k) => [i, k % 2])),
+  `headphones: each computer send by its own key, left and right (${hpSend.map(([i, c]) => `${i + 1}${"LR"[c]}`).join(" ")})`);
+checkUsbSlots();
+
+// The USB slots as a cycle leaves them: every block that writes them, run in order for one state of the
+// keys (a key not given reads as 0). A slot holds the last buffer copied there, "zero" for silence, a
+// headphone's mix as "hp<n><L|R>" (both graphs copy it from "temp"; the side by the order of the pair)
+function usbSlots(g, blocks, K) {
+  const names = vm.runInContext("usbOuts.map((b) => b.name)", g.ctx);
+  const val = (expr) => vm.runInContext(`(function (K) { return (${String(expr).replace(/@([A-Za-z_][\w.]*\w)/g, (m, k) => `K(${JSON.stringify(k)})`)}) })`, g.ctx)(
+    (k) => (k in K ? K[k] : 0));
+  const nameOf = (v) => (/^buffer:/.test(v) ? v.slice(7) : val(v).name);
+  const held = names.map(() => "nothing"), seen = {};
+  for (const b of blocks) {
+    const to = b.type === "Clear" ? b.buf : b.type === "CopyTo" && b.p.dest ? nameOf(b.p.dest) : "";
+    const send = /^@a\.(\d+)\.send2usb/.exec(b.p.dest || "");
+    const side = send && (seen[send[1]] = (seen[send[1]] || 0) + 1) === 1 ? "L" : "R";
+    const at = names.indexOf(to);
+    if (at < 0) continue;
+    held[at] = b.type === "Clear" ? "zero" : send ? `hp${+send[1] + 1}${side}` : b.p.src ? nameOf(b.p.src) : b.buf;
+  }
+  return held;
+}
+
+function checkUsbSlots() {
+  // every way to give n headphones different pairs of the four
+  const perms = (n) => (n === 0 ? [[]] : perms(n - 1).flatMap((l) => [0, 1, 2, 3].filter((x) => !l.includes(x)).map((x) => [...l, x])));
+  const keys = (on, map, toPc) => Object.assign({ "settings.rec.toComputer": toPc },
+    ...on.map((v, i) => ({ [`a.${i}.send2usb`]: v, [`a.${i}.dlzmodUsb`]: map[i] })));
+  const sends = [...Array(1 << nhp).keys()].map((m) => [...Array(nhp).keys()].map((i) => (m >> i) & 1));
+  const own = [...Array(nhp).keys()];
+  const off = usbSlots(stock, stock.blocks, keys(own.map(() => 0), own, 0));
+  // 1/2 as stock has them, each pair the mix of the headphone that has it, the rest silent
+  const want = (on, map) => off.map((s, slot) => {
+    const hp = slot < 2 ? -1 : map.findIndex((p, i) => on[i] && 2 + 2 * p === slot - (slot % 2));
+    return hp < 0 ? s : `hp${hp + 1}${"LR"[slot % 2]}`;
+  });
+  const bad = [];
+  let n = 0;
+  const same = (got, exp, what) => {
+    n++;
+    if (JSON.stringify(got) !== JSON.stringify(exp)) bad.push(`${what}: ${got.join(" ")}`);
+  };
+  check(off.length === 14 && off.slice(2).every((s) => s === "zero"), `headphones: with the sends off USB 3-14 are silent (${off.join(" ")})`);
+  for (const on of sends) {
+    for (const map of perms(nhp)) same(usbSlots(patched, usbBlocks, keys(on, map, 0)), want(on, map), `sends ${on}, pairs ${map}`);
+    // no valid value: the headphone's default pair
+    for (const v of [null, undefined, -1, 4, 1.5, "2", NaN]) {
+      same(usbSlots(patched, usbBlocks, keys(on, own.map(() => v), 0)), want(on, own), `sends ${on}, every pair ${v}`);
+    }
+    same(usbSlots(patched, usbBlocks, keys(on, own, 1)), usbSlots(stock, stock.blocks, keys(on, own, 1)), `record to computer, sends ${on}`);
+  }
+  same(usbSlots(patched, usbBlocks, keys([1, ...own.slice(1).map(() => 0)], own, 0)),
+    usbSlots(stock, stock.blocks, keys([1, ...own.slice(1).map(() => 0)], own, 0)), "headphone 1 alone, as stock");
+  // control: two sends on one pair, which the server prevents, do lose one
+  const lost = usbSlots(patched, usbBlocks, keys(own.map(() => 1), own.map(() => 1), 0));
+  check(!lost.includes("hp1L") && lost[4] === `hp${nhp}L`, "headphones: control, two sends on one pair lose one");
+  check(bad.length === 0, `headphones: each send on the pair chosen for it, the other channels silent or as stock's (${n} states)`
+    + (bad.length ? ": " + bad.slice(0, 3).join("; ") : ""));
+}
 
 // The XS feeds its master from slots 16 and 20. A full-size has two more headphone
 // pairs and a separate master. Nothing else may read or write a corrected side afterwards.
@@ -148,8 +207,8 @@ check(JSON.stringify(hpSend) === JSON.stringify(pairs(nhp).map((i, k) => [i, 2 +
   check(JSON.stringify(hpOutputs) === JSON.stringify(physical),
     "headphones: master and custom solo selector reaches each DAC pair " + hpOutputs.join(" "));
   check(firstHp >= 0 && hpChains.length === physical.length * 12 &&
-    beforeHp.slice(firstHp, firstHp + hpChains.length).every(hpProcessing) &&
-    beforeHp.slice(firstHp + hpChains.length).every((b) => !physical.includes(b.buf) &&
+    usbBlocks.slice(firstHp, firstHp + hpChains.length).every(hpProcessing) &&
+    usbBlocks.slice(firstHp + hpChains.length).every((b) => !physical.includes(b.buf) &&
       !physical.some((s) => JSON.stringify(b.p).includes('"buffer:' + s + '"'))),
   "headphones: all corrections together after every digital send, setup tone and recording tap");
   for (const [n, dest] of physical.entries()) {
