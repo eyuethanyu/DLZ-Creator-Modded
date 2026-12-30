@@ -690,6 +690,23 @@ APP_PATCHES = [
         "this.bDownload=DLZMOD_mediaDownloadButton(this,e),this.bSort=new E1ToggleButton(this,{anchors:[316,-214,",
     ),
     (
+        # each row's size and date (DLZMOD_mediaRow), from MEDIA_DIR's answer
+        "media: sizes and dates with the list",
+        "this.list.setItems(t.list.filter((t=>!/[.]rbank$/.test(t)))||[])",
+        "this.list.setItems(DLZMOD_mediaKeep(this.list,t).filter((t=>!/[.]rbank$/.test(t)))||[])",
+    ),
+    (
+        "media: sizes and dates in the rows",
+        "customItemPaint:function(t,e,i,s,a){if(a){",
+        "customItemPaint:function(t,e,i,s,a){DLZMOD_mediaRow(this,t,e,i,s);if(a){",
+    ),
+    (
+        # a name ends left of the size (Mackie cuts at 48 characters only)
+        "media: names end left of the size",
+        'textTransform:t=>(t&&t.length>48&&(t=$F.shortenMid(t,48)),t)}),SITE_DEMO&&this.list.setItems(["Dir A',
+        'textTransform:function(t){return DLZMOD_mediaName(this,t)}}),SITE_DEMO&&this.list.setItems(["Dir A',
+    ),
+    (
         # Settings, Recording / Routing: a fourth switch under Bypass Processing, Post-Fader and
         # One-Tap Record (DLZMOD_recDateRow), set back by the panel's reset button with them
         "recording: date and time in names, the switch",
@@ -756,6 +773,9 @@ APP_PATCHES = [
         # Load Settings: the question on the mixer's own screen, and the answer to its Load
         '$NET.addCallback("DLZMOD_SETTINGS_ASK",(t=>DLZMOD_askSettings(t))),'
         '$NET.addCallback("DLZMOD_SETTINGS_RESULT",(t=>DLZMOD_settingsResult(t))),'
+        # Save Settings, Load Settings and Save Logs on the mixer itself: the files found, the outcome
+        '$NET.addCallback("DLZMOD_FILES_LIST",(t=>DLZMOD_filesListed(t))),'
+        '$NET.addCallback("DLZMOD_FILES_RESULT",(t=>DLZMOD_filesResult(t))),'
         # the installer's backup on the card: its state, and Delete Backup's answer
         '$NET.addCallback("DLZMOD_BACKUP_STATE",(t=>DLZMOD_setBackupState(t))),'
         '$NET.addCallback("DLZMOD_BACKUP_RESULT",(t=>DLZMOD_backupResult(t))),'
@@ -848,18 +868,18 @@ APP_PATCHES = [
         EQ_RESET,
     ),
     # the headphone page (PageAux): a Hear Solo switch per headphone (a.N.dlzmodSolo, the graph
-    # patches) under the Color button, and the computer send on the headphone's own USB pair (stock:
-    # one headphone at a time)
+    # patches) under the Color button, and the computer send on the USB pair chosen for the headphone
+    # (a.N.dlzmodUsb; stock: one headphone at a time, on USB 3-4)
     (
-        "headphones: the state's Hear Solo",
+        "headphones: the state's Hear Solo and USB pair",
         't[i+"send2ndi"]=0}for(let e=0;e<chConfig.fx;e++)',
-        't[i+"send2ndi"]=0,t[i+"dlzmodSolo"]=0===e?1:0}for(let e=0;e<chConfig.fx;e++)',
+        't[i+"send2ndi"]=0,t[i+"dlzmodSolo"]=0===e?1:0,t[i+"dlzmodUsb"]=e}for(let e=0;e<chConfig.fx;e++)',
     ),
     (
-        "headphones: the Hear Solo switch",
+        "headphones: the Hear Solo switch and the USB pair's button",
         "this.enabled=(!t||this.value)&&Data.get(\"settings.ndi.mode\")>0}}),this.bclrs=[]",
         "this.enabled=(!t||this.value)&&Data.get(\"settings.ndi.mode\")>0}}),"
-        "this.dlzmodSolo=DLZMOD_hpSoloSwitch(this,e),this.dlzmodEq=DLZMOD_hpButton(this,e),this.bclrs=[]",
+        "this.dlzmodSolo=DLZMOD_hpSoloSwitch(this,e),this.dlzmodUsb=DLZMOD_hpUsbButton(this,e),this.dlzmodEq=DLZMOD_hpButton(this,e),this.bclrs=[]",
     ),
     (
         "headphones: each sends to the computer on its own",
@@ -868,16 +888,22 @@ APP_PATCHES = [
         'this.enabled=!Data.get("settings.rec.toComputer")',
     ),
     (
+        # stock hides Send to USB while recording to a computer: the pair's button with it
+        "headphones: the USB pair's button shown with its switch",
+        'this.sw.setVisible(0===Data.get("settings.rec.toComputer")),',
+        'this.sw.setVisible(0===Data.get("settings.rec.toComputer")),DLZMOD_hpUsbSync(this),',
+    ),
+    (
         "headphones: the page's headphone",
         'this.sw.setKey(e+"send2usb"),',
-        'this.sw.setKey(e+"send2usb"),this.swLabel=DLZMOD_hpUsbLabel(t),'
+        'this.sw.setKey(e+"send2usb"),this.dlzmodUsb.setKey(e+"dlzmodUsb"),'
         'this.dlzmodEq.jack=Number(e.split(".")[1]),this.dlzmodSolo.setKey(e+"dlzmodSolo"),',
     ),
     (
-        "headphones: the Hear Solo label",
+        "headphones: the labels of Hear Solo and Send to USB",
         "this.ndi&&this.ndi.visible&&t.drawText(lang.SEND_TO_NDI,this.ndi.geomCenterX(),this.ndi.y-10-2,{dy:18}),",
         "this.ndi&&this.ndi.visible&&t.drawText(lang.SEND_TO_NDI,this.ndi.geomCenterX(),this.ndi.y-10-2,{dy:18}),"
-        "DLZMOD_hpSoloLabel(this,t),",
+        "DLZMOD_hpSoloLabel(this,t),DLZMOD_hpUsbLabel(this,t),",
     ),
     # the pad editor's Ducking page (Pads, a pad in Control mode): the ducking settings
     # (DLZMOD_duck*) in place of stock's text; built with the page's own widgets, shown by its sync
@@ -1212,6 +1238,14 @@ SERVER_PATCHES = [
         'async function dlzmod_Et_orig(e=!1){if(!mt&&!e)return;const t=l.createWriteStream(Pe+".tmp");',
     ),
     (
+        # stock starts with Bluetooth off and turns it back on ~5 s after the screen's first
+        # GUI_LOADED of this power-on, only then: a server.js that comes back after a crash left it off,
+        # and saved that as the owner's setting
+        "bluetooth: stays on when server.js comes back after a crash (DLZMOD_btAtStart)",
+        'vt=dt["settings.bt.enabled"],dt["settings.bt.enabled"]=0,',
+        'vt=dt["settings.bt.enabled"],dt["settings.bt.enabled"]=DLZMOD_btAtStart(vt),',
+    ),
+    (
         # the start function: before it looks at the samples folder and reads srv_data.json, settings
         # staged by Load Settings are put in place (DLZMOD_settingsStart: awaited, never throws; on
         # any failure stock reads its own files as always)
@@ -1319,10 +1353,11 @@ SERVER_PATCHES = [
         # Before it, a level from a channel knob or fader goes to the channel chosen for it, and
         # before that a control-surface key wakes a sleeping mixer (DLZMOD_sleepKeys: a mute, solo
         # or lock that wakes it is taken out). After both, a linked mic's level, mute and solo are
-        # added for the other mic of its pair (DLZMOD_linkMirror)
+        # added for the other mic of its pair (DLZMOD_linkMirror), and a USB pair chosen for a
+        # headphone swaps with the headphone that has it (DLZMOD_hpUsbSwap)
         "files: data keys checked (DLZMOD_keyAllowed)",
         "for(const[a,i]of Object.entries(e))if(null!=a){",
-        "DLZMOD_sleepKeys(e,t);DLZMOD_ctlRemap(e,t);DLZMOD_linkMirror(e,t);for(const[a,i]of Object.entries(e))if(null!=a&&(DLZMOD_keyAllowed(a,i,t.send)||(delete e[a],!1))&&(!DLZMOD_knobCatch(a,i,t)||(delete e[a],!1))){",
+        "DLZMOD_sleepKeys(e,t);DLZMOD_ctlRemap(e,t);DLZMOD_linkMirror(e,t);DLZMOD_hpUsbSwap(e,t);for(const[a,i]of Object.entries(e))if(null!=a&&(DLZMOD_keyAllowed(a,i,t.send)||(delete e[a],!1))&&(!DLZMOD_knobCatch(a,i,t)||(delete e[a],!1))){",
     ),
     (
         # the pads' mute on the screen. Stock refuses s.mute from a client (its pads have no mute
@@ -1332,6 +1367,15 @@ SERVER_PATCHES = [
         "pads: the hub keeps the pads' mute",
         'if("m.solo"!=a&&"s.mute"!=a){',
         'if("m.solo"!=a){',
+    ),
+    (
+        # stopping the active pads keeps what was muted by hand. Stock looks the channel up in the
+        # hand-muted digits with t+1, where t is a for...in key (a string): never found, so every muted
+        # channel came on, mics too. Stock only uses the command in its setup wizard; OSC's
+        # /pads/stop reaches it
+        "pads: stopping all keeps the channels muted by hand",
+        "for(const t in Ht)if(e.indexOf(t+1)<0)",
+        "for(const t in Ht)if(e.indexOf(Number(t)+1)<0)",
     ),
     (
         # the LEDs under a knob or fader follow the channel chosen for it. Every way stock sends
@@ -1411,6 +1455,33 @@ SERVER_PATCHES = [
         "}(e.path,e.newName);return t&&kt(e.bankKey),t}",
         "}(e.path,e.newName);return t&&(kt(e.bankKey),DLZMOD_dirsChanged(ee)),t}",
     ),
+    # MEDIA_DIR looks at every file and answers with names only: the sizes kept (a folder's from
+    # stock's own walk through it), and sizes and dates with the answer (DLZMOD_mediaInfo)
+    (
+        "media: file sizes kept (the walk through a folder)",
+        "n={name:i,path:t,isdir:!1};",
+        "n={name:i,path:t,isdir:!1,size:e.size};",
+    ),
+    (
+        "media: a folder's size",
+        'if((await xe(a)).length){let i={name:t+"\\\\",path:a,isdir:!0,time:e.mtime}',
+        'let r=await xe(a);if(r.length){let i={name:t+"\\\\",path:a,isdir:!0,time:e.mtime,size:DLZMOD_mediaSum(r)}',
+    ),
+    (
+        "media: a file's size",
+        "let i={name:t,path:a,isdir:!1,time:e.mtime}",
+        "let i={name:t,path:a,isdir:!1,time:e.mtime,size:e.size}",
+    ),
+    (
+        "media: sizes and dates of the list (DLZMOD_mediaNames)",
+        "}catch(e){}}return[...n.sort(",
+        "}catch(e){}}return DLZMOD_mediaNames([...n,...s],[...n.sort(",
+    ),
+    (
+        "media: sizes and dates in the answer (DLZMOD_mediaAnswer)",
+        ".map((({name:e})=>e))]}(t,a);return null==i?{path:t,list:null}:(ht=i,{path:t,list:ht})}",
+        ".map((({name:e})=>e))])}(t,a);return null==i?{path:t,list:null}:(ht=i,DLZMOD_mediaAnswer({path:t,list:ht}))}",
+    ),
     (
         # the sample recorder stops into its keep/discard question; DLZMOD_roLater waits for the answer
         "media: read-only after the sample recorder (DLZMOD_roLater)",
@@ -1442,10 +1513,12 @@ SERVER_PATCHES = [
         "ct=new r(rt,{cookie:!1,allowEIO3:!0,allowRequest:DLZMOD_allowRequest})",
     ),
     (
-        # port 89 is the screen's connection only: loopback, IPv4 and IPv6 (DLZMOD_listen89)
+        # port 89 is the screen's connection only: loopback, IPv4 and IPv6 (DLZMOD_listen89). Then OSC,
+        # when the owner turned it on: la() takes a client's message, ct and bt are the browsers' and the
+        # screen's side of a broadcast, t.VtoMix is Mackie's fader law
         "network: port 89 on loopback only",
         "pt&&pt.listen(89);",
-        "pt&&DLZMOD_listen89(pt,da);",
+        "pt&&DLZMOD_listen89(pt,da);DLZMOD_oscStart(la,((e,a)=>{ct&&ct.emit(e,a),bt(0,a)}),t.VtoMix);",
     ),
     (
         # About's "Device IP Address" (polled every 5 s): Ethernet first as stock, else the Wi-Fi stick
@@ -1465,6 +1538,9 @@ SERVER_PATCHES = [
         # (dt: all values, yt: the mute buttons and held pads from a state, Qt: a pad's colour and light,
         # Et: the state save)
         'DLZMOD_SETTINGS_LOAD(e,t,a,i){DLZMOD_settingsLoad(e,i,(()=>ce("sd")),{live:{state:()=>dt,seed:yt,pad:Qt,save:()=>Et(!0)}})},'
+        # Save Settings, Load Settings (the list, the picked file) and Save Logs, from the mixer's own
+        # screen only (DLZMOD_SCREEN_ONLY); not awaited, a large file takes a while
+        'DLZMOD_FILES(e,t,a,i){DLZMOD_files(e,i,(()=>[ce("sd"),ce("usb")]))},'
         # the installer's backup on the card: its state (anyone), Delete Backup (the mixer's own
         # screen only, DLZMOD_SCREEN_ONLY); ce("sd") is DLZDATA's mount point
         'DLZMOD_BACKUP(e,t,a,i){DLZMOD_backup(e,i,(()=>ce("sd")))},'
@@ -1516,21 +1592,27 @@ SERVER_PATCHES = [
         # loading a snapshot only sets keys it contains
         "eq, ten bands: an old snapshot leaves missing bands flat",
         "return v(`*** EMPTY SNAPSHOT: ${e}`),{};for(const[e,a]of Object.entries(t))",
-        "return v(`*** EMPTY SNAPSHOT: ${e}`),{};DLZMOD_snapEq(t);DLZMOD_linkSnap(t);for(const[e,a]of Object.entries(t))",
+        "return v(`*** EMPTY SNAPSHOT: ${e}`),{};DLZMOD_snapEq(t);DLZMOD_linkSnap(t);DLZMOD_hpUsbSnap(t);for(const[e,a]of Object.entries(t))",
     ),
-    # Hear Solo per headphone (a.N.dlzmodSolo): in the two copies of Mackie's state defaults, on
-    # for headphone 1 only (as stock). srv_data.json is merged over them, so the graph's headphone
-    # sources, which read the key, have their value from the start (a binding with a key not set
-    # would never apply)
+    # Hear Solo and the USB pair per headphone (a.N.dlzmodSolo, a.N.dlzmodUsb): in the two copies of
+    # Mackie's state defaults, solo on for headphone 1 only (as stock), headphone N on pair N.
+    # srv_data.json is merged over them, so the graph's headphone sources and computer sends, which
+    # read the keys, have their values from the start (a binding with a key not set would never apply)
     (
-        "headphones: the state's Hear Solo",
+        "headphones: the state's Hear Solo and USB pair",
         'e[a+"send2ndi"]=0}for(let t=0;t<s.fx;t++)',
-        'e[a+"send2ndi"]=0,e[a+"dlzmodSolo"]=0===t?1:0}for(let t=0;t<s.fx;t++)',
+        'e[a+"send2ndi"]=0,e[a+"dlzmodSolo"]=0===t?1:0,e[a+"dlzmodUsb"]=t}for(let t=0;t<s.fx;t++)',
     ),
     (
-        "headphones: the state's Hear Solo, second copy",
+        "headphones: the state's Hear Solo and USB pair, second copy",
         'e[a+"send2ndi"]=0}for(let t=0;t<n.fx;t++)',
-        'e[a+"send2ndi"]=0,e[a+"dlzmodSolo"]=0===t?1:0}for(let t=0;t<n.fx;t++)',
+        'e[a+"send2ndi"]=0,e[a+"dlzmodSolo"]=0===t?1:0,e[a+"dlzmodUsb"]=t}for(let t=0;t<n.fx;t++)',
+    ),
+    (
+        # right after srv_data.json is merged over the defaults, before anything reads the state
+        "headphones: the saved USB pairs one per headphone (DLZMOD_hpUsbStart)",
+        "Object.assign(dt,a),dt.version=e",
+        "Object.assign(dt,a),DLZMOD_hpUsbStart(dt),dt.version=e",
     ),
     # the ducking settings (dlzmod.duck.*, DLZMOD_duckDefaults) in the two copies of Mackie's
     # defaults, next to settings.rec.autoDucking: global settings like it, so the graph's ducking
@@ -1687,8 +1769,9 @@ GRAPH_ROBOT_PATCHES = [
 GRAPH_HEADPHONE_PATCHES = [
     # the headphones (the same loop in both models' graphs): solo replaces a headphone's sound
     # when its Hear Solo is on (a.N.dlzmodSolo, server patches; stock: headphone 1 only), and its
-    # computer send goes to its own USB pair (DLZMOD_hpUsbOut; stock: all on USB 3/4). Each anchor
-    # once for the left and once for the right
+    # computer send goes to the USB pair chosen for it (a.N.dlzmodUsb, DLZMOD_hpUsbOut; stock: all on
+    # USB 3/4), followed live as stock's own condition there. Each anchor once for the left and once
+    # for the right
     (
         "headphones: solo where Hear Solo is on",
         "(((${i} == 0) && ((${sumSoloDeps}) > 0)) ? solo",
@@ -1698,12 +1781,12 @@ GRAPH_HEADPHONE_PATCHES = [
     (
         "headphones: the computer send, left",
         "!@settings.rec.toComputer? usbOuts[2] : temp`",
-        "!@settings.rec.toComputer? usbOuts[${DLZMOD_hpUsbOut(i, 0)}] : temp`",
+        "!@settings.rec.toComputer? usbOuts[DLZMOD_hpUsbOut(${i}, 0, @a.${i}.dlzmodUsb)] : temp`",
     ),
     (
         "headphones: the computer send, right",
         "!@settings.rec.toComputer? usbOuts[3] : temp`",
-        "!@settings.rec.toComputer? usbOuts[${DLZMOD_hpUsbOut(i, 1)}] : temp`",
+        "!@settings.rec.toComputer? usbOuts[DLZMOD_hpUsbOut(${i}, 1, @a.${i}.dlzmodUsb)] : temp`",
     ),
 ]
 
