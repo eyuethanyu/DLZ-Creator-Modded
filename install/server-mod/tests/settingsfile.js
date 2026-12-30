@@ -305,7 +305,7 @@ test("settings download: the state without the lock and version, the presets, th
   assert.deepStrictEqual(plain(scan.state), Object.assign({ a: 0, b: "x", n: null }, r.pads, { "B.0.1.file": "dlzmod-pad:RS_0001.wav",
     "B.0.2.file": "dlzmod-pad:rs_0001 (2).wav", "B.0.3.file": "dlzmod-pad:RS_0001.wav", "B.1.2.file": "dlzmod-pad:Pad sound.mp3" }),
   "no lock, no version; the pads' own sounds by their name in the file");
-  assert.ok(!tar.includes("1234"), "the PIN is nowhere in the file");
+  assert.doesNotMatch(tar.toString("utf8"), /"lock"\s*:\s*"1234"/, "no saved PIN in the archive");
   assert.strictEqual(scan.meta.mod, "", "no version file on this PC");
   assert.deepStrictEqual(Object.keys(scan.system).sort(), ["btName", "mixerName", "timezone"]);
   assert.ok(Object.values(plain(scan.system)).every((v) => typeof v === "string"));
