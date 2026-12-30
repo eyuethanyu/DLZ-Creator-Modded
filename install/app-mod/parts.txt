@@ -22,6 +22,8 @@ dlzmod-updates.js
 dlzmod-settingsfile.js
 # Save Settings, Load Settings and Save Logs on the mixer's own screen: SD card or USB drive, the list
 dlzmod-mediafiles.js
+# Preset files from the card or a paired browser, with confirmation on the mixer
+dlzmod-eq-import.js
 # the Mod page: its frame, sub-tabs and popup repaint
 dlzmod-settings.js
 # local signal generator and its controls

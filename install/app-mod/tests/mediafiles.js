@@ -25,7 +25,7 @@ test("Backup and Logs: Save and Load Settings and Save Logs are on the mixer's o
   const box = (b) => [b.anchors[0], b.anchors[1], b.anchors[0] + b.size[0], b.anchors[1] + b.size[1]];
   assert.deepStrictEqual([a.svSettings, a.openSettings, a.saveLogs, a.diag].map((b) => b.visible), [true, true, true, true]);
   assert.deepStrictEqual([a.svSettings, a.openSettings, a.saveLogs].map((b) => b.text), ["Save Settings...", "Load Settings...", "Save Logs..."]);
-  const boxes = [a.svSettings, a.openSettings, a.saveLogs, a.diag, a.bk].map(box);
+  const boxes = [a.svSettings, a.openSettings, a.saveLogs, a.diag, a.bk, a.eqImport].map(box);
   boxes.forEach((p, i) => boxes.slice(i + 1).forEach((q) =>
     assert.ok(p[2] <= q[0] || q[2] <= p[0] || p[3] <= q[1] || q[3] <= p[1], p + " / " + q)));
   a.svSettings.onPress();

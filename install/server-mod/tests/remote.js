@@ -293,7 +293,7 @@ test("pairing: HTTP: the mixer itself as stock; other devices: off page, PIN pag
   const token = pairOne();
   const asPaired = (p) => gate(httpReq("192.168.1.50", p, { headers: { cookie: cookie(token) } }));
   for (const p of ["/", "/index.html", "/app.js", "/style.css", "/favicon.ico", "/libs/socket.io.js",
-    "/fonts/fa/fa-solid-900.woff", "/img1x/fx.png", "/dlzmod-logs.tar"]) {
+    "/fonts/fa/fa-solid-900.woff", "/img1x/fx.png", "/dlzmod-logs.tar", "/dlzmod-eq-upload"]) {
     assert.strictEqual(asPaired(p), "next", p);
   }
   // Download Logs (#302): paired only

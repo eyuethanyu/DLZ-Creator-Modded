@@ -57,7 +57,7 @@ test("files: the screen keeps every file command, with names as stock uses them"
 });
 test("files: other devices keep mixing and presets, but no delete, rename, sample path or format", () => {
   for (const cmd of ["MEDIA_DELETE", "MEDIA_RENAME", "PRESET_DELETE", "PRESET_RENAME", "SNAP_DELETE", "SNAP_RENAME",
-    "SAMPLE_LOAD", "SAMPLE_PREVIEW_START", "FORMAT_USB", "DLZMOD_UPDATE_APPROVE", "DLZMOD_TONE"]) {
+    "SAMPLE_LOAD", "SAMPLE_PREVIEW_START", "FORMAT_USB", "DLZMOD_UPDATE_APPROVE", "DLZMOD_EQ_IMPORT", "DLZMOD_TONE"]) {
     assert.strictEqual(cmdOk(HANDLERS, cmd, { type: "eq", name: "a", newName: "b", path: "sd:/x.wav" }, PHONE, ROOTS),
       "only on the mixer's own screen", cmd);
   }

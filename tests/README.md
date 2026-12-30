@@ -4,6 +4,15 @@ PC rehearsals of what runs on the mixer. They run the mixer's own ARM programs f
 qemu (binfmt), so they test the exact binaries the mixer uses, at a fraction of the speed. Output and
 logs go to `build/` (git-ignored); card images go to `/root` in WSL and are deleted afterwards.
 
+## EQ preset import (#13)
+
+Run the app and server suites for the two model layouts, upload permissions and save failures.
+In the sandbox, exercise both the SD and paired-browser paths. Compare a stock user EQ JSON
+with the relative band keys the parser accepts. Preview, skip, rename, cancel and confirm a
+replacement. Check that the current channel has stayed unchanged, recall the preset from the
+library, and verify its values again after restart. Repeat with a factory name and a changed
+source between preview and save. Check all four headphone slots per jack on both layouts.
+
 ## Oscillator routing (#14)
 
 Run `node --test tests/oscillator-graph.js` for the two synthetic layouts and all stereo masks.

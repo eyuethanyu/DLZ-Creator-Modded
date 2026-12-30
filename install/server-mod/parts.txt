@@ -22,6 +22,10 @@ dlzmod-server-sleep.js
 dlzmod-server-defaults.js
 # Per-jack correction and the gain ramp on recall
 dlzmod-server-headphones.js
+# card and paired browser EQ import: validation, staging and local recall slots
+dlzmod-server-eqparse.js
+dlzmod-server-eqfiles.js
+dlzmod-server-eqimport.js
 # Test signal, screen lease and physical routes
 dlzmod-server-oscillator.js
 # the USB pair of each headphone's computer send, one headphone a pair
