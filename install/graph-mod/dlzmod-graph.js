@@ -656,23 +656,10 @@ function DLZMOD_toneFinish(list, outs, main, codec) {
   const bus = DLZMOD_toneOutputs(flat, outs, main, codec)
   if (!bus) return []
   const tone = DLZMOD_toneTone(flat)
-  const player = DLZMOD_tonePlayer(flat)
-  if (!tone && !player) return []
-  const [silence, sine, pink, white] = createBuffer([
-    'dlzmodOscOff', 'dlzmodOscSin', 'dlzmodOscPink', 'dlzmodOscWhite',
-  ])
-  const sources = [silence, {type: 'Clear'}]
-  const waves = {}
-  if (tone) {
-    sources.push(sine, {type: 'Clear'}, {...tone, buf: sine})
-    waves.sine = sine
-  }
-  if (player) {
-    sources.push(pink, {type: 'Clear'}, white, {type: 'Clear'}, pink, {...player, buf: pink, right: white})
-    waves.pink = pink
-    waves.white = white
-  }
-  globalThis.DLZMOD_toneMap = {waves, silence, pairs: bus.pairs, raw: null, live: null}
+  if (!tone) return []
+  const [silence, sine] = createBuffer(['dlzmodOscOff', 'dlzmodOscSin'])
+  const sources = [silence, {type: 'Clear'}, sine, {type: 'Clear'}, {...tone, buf: sine}]
+  globalThis.DLZMOD_toneMap = {sine, silence, pairs: bus.pairs, raw: null, live: null}
   // Main has its own physical copy. Preserve its limiter, and add the phones
   // after all stock sends so a jack following Main never inherits its tone.
   const tap = bus.meters[0]
@@ -681,12 +668,7 @@ function DLZMOD_toneFinish(list, outs, main, codec) {
 }
 
 function DLZMOD_toneStatus() {
-  const map = globalThis.DLZMOD_toneMap
-  const status = {}
-  if (map) {
-    for (const name of Object.keys(map.waves)) status['dlzmod.tone.' + name] = ['dlzmodLimIn']
-  }
-  return status
+  return globalThis.DLZMOD_toneMap ? {'dlzmod.tone.sine': ['dlzmodLimIn']} : {}
 }
 
 // A stock fader's own dB and mute keys have to be present on the matching
@@ -771,28 +753,12 @@ function DLZMOD_toneTone(flat) {
   const level = Object.keys(block).find(k => /^(level|gain)$/.test(k) && block[k] === -20)
   if (!freq || !level) return null
   const keys = Object.keys(block).filter(k => !['type', 'buf', freq, level].includes(k))
-  const on = 'DLZMOD_tonePlay(@dlzmod.tone,1)'
+  const on = 'DLZMOD_tonePlay(@dlzmod.tone)'
   const copy = {...block, [freq]: 'DLZMOD_toneFrequency(@dlzmod.tone)'}
   if (keys.length === 1 && keys[0] === 'enable' && block.enable === '@censorBleep') copy.enable = on
   else if (keys.length === 1 && keys[0] === 'bypass' && block.bypass === '!@censorBleep') copy.bypass = '!' + on
   else return null
   return copy
-}
-
-// A separate instance only for a loop player whose path, switch and second
-// buffer are explicit. Never reuse the samples, media decoder or setup bus.
-function DLZMOD_tonePlayer(flat) {
-  const players = flat.filter(({b}) => b.type === 'StereoPlayer' && b.play === '@ez.hp.play')
-  if (players.length !== 1) return null
-  const block = players[0].b
-  const {type, buf, right, loop, file} = block
-  const known = ['type', 'buf', 'right', 'loop', 'play', 'file']
-  if (Object.keys(block).some(k => !known.includes(k)) || !right || typeof right !== 'object' ||
-      right === (buf || players[0].out) || !(loop === true || loop === 1)) {
-    return null
-  }
-  if (file !== '/srv/bankPlayer/default/Mackie After Dark.wav') return null
-  return {type, loop, file: '/run/dlzmod-osc/noise.wav', play: 'DLZMOD_tonePlay(@dlzmod.tone,0)'}
 }
 
 // The current buffer here is *always* private silence. Until every key is
@@ -835,7 +801,7 @@ function DLZMOD_toneState(raw) {
 }
 
 function DLZMOD_toneValid(v, map) {
-  return !!v && typeof v.signal === 'string' && Object.prototype.hasOwnProperty.call(map.waves, v.signal) &&
+  return !!v && v.signal === 'sine' &&
     Number.isFinite(v.frequency) && v.frequency >= 20 && v.frequency <= 20000 &&
     Number.isFinite(v.gain) && v.gain > -80 && v.gain <= -20 &&
     Number.isInteger(v.outputs) && v.outputs > 0 && v.outputs < 2 ** map.pairs.length &&
@@ -847,30 +813,28 @@ function DLZMOD_toneLevelsValid(v, map) {
       v.levels.every((db, i) => Number.isFinite(db) && db >= -80 && db <= v.gain && ((v.outputs & (1 << i)) || db === -80)))
 }
 
-function DLZMOD_tonePlay(raw, tone) {
-  const state = DLZMOD_toneState(raw)
-  return !!state && (state.signal === 'sine') === !!tone
+function DLZMOD_tonePlay(raw) {
+  return !!DLZMOD_toneState(raw)
 }
 
 function DLZMOD_toneFrequency(raw) {
   const state = DLZMOD_toneState(raw)
-  return state && state.signal === 'sine' ? state.frequency : 1000
+  return state ? state.frequency : 1000
 }
 
 function DLZMOD_toneSource(raw) {
   const state = DLZMOD_toneState(raw)
-  return state ? globalThis.DLZMOD_toneMap.waves[state.signal] : zero
+  return state ? globalThis.DLZMOD_toneMap.sine : zero
 }
 
 // Preserve physical faders and mutes with their real dB bindings. The bleep
-// generator is already at -20 dB. The private noise file peaks at most at 0
-// dBFS. Limit the test level even when the output fader is above unity.
+// generator is already at -20 dB. Limit the test level even when the output fader is above unity.
 function DLZMOD_toneLevel(raw, jack, mix, mute) {
   const state = DLZMOD_toneState(raw)
   if (!state || !(state.outputs & (1 << jack)) || mute !== 0 || !Number.isFinite(mix) || mix <= -80) return -200
   const db = state.levels ? state.levels[jack] : state.gain
   if (!Number.isFinite(db) || db <= -80) return -200
-  return db + Math.min(0, mix) + (state.signal === 'sine' ? 20 : 0)
+  return db + Math.min(0, mix) + 20
 }
 
 function DLZMOD_toneDest(raw, jack, mix, mute, side) {

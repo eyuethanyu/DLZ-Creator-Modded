@@ -21,8 +21,9 @@ serialized state writer to finish a forced save. A busy or failed save leaves a 
 
 ### Local oscillator page [static, #14, development only]
 
-Settings > Mod > Oscillator reserves three physical knobs. Main and individual stereo headphones
-have separate buttons. The full-size page has four headphone jacks and the XS has two. The page
+Settings > Mod > Oscillator uses the first two physical knobs for gain and frequency. Main and each stereo
+headphone output have separate buttons. The full-size page has four headphone jacks and the XS has
+two. The page
 starts stopped at 1 kHz with gain at silence and no selected output. The screen can request Start
 only after both the graph and the hub report a source. The host-only gate in `install/patch.py`
 keeps the physical blocks out of the card graph. On that build the page reports unavailable.

@@ -3,13 +3,12 @@ const { EventEmitter } = require("node:events");
 const { ctx, test, plain, HANDLERS, ROOTS } = require("./harness");
 
 const tone = { op: "start", signal: "sine", gain: -30, frequency: 1000, outputs: 1 };
-const vu = { "dlzmod.tone.sine": "AA", "dlzmod.tone.pink": "AA", "dlzmod.tone.white": "AA" };
+const vu = { "dlzmod.tone.sine": "AA" };
 
 function bench(fn, lite = false) {
   const jobs = new Map(), frames = [], replies = [], screen = new EventEmitter();
   const old = { setTimeout: ctx.setTimeout, clearTimeout: ctx.clearTimeout, isDLZLite: ctx.isDLZLite,
-    DLZMOD_monoNow: ctx.DLZMOD_monoNow, DLZMOD_sleepStore: ctx.DLZMOD_sleepStore,
-    DLZMOD_toneNoiseReady: ctx.DLZMOD_toneNoiseReady };
+    DLZMOD_monoNow: ctx.DLZMOD_monoNow, DLZMOD_sleepStore: ctx.DLZMOD_sleepStore };
   const previous = ctx.DLZMOD_noteState.screen;
   let now = 0, id = 0;
   ctx.DLZMOD_sleepStore = null;
@@ -65,6 +64,7 @@ test("oscillator: only the latest screen and the local engine with current VU gr
     const loopback = Object.assign(() => assert.fail("wrong screen"), { dlzmodLocal: true });
     assert.ok(ctx.DLZMOD_cmdAllowed(HANDLERS, "DLZMOD_TONE", tone, phone, ROOTS));
     assert.equal(ctx.DLZMOD_cmdAllowed(HANDLERS, "DLZMOD_TONE", tone, send, ROOTS), "");
+    observe({ "dlzmod.tone.pink": "AA", "dlzmod.tone.white": "AA" });
     for (const other of [send, phone, loopback]) ctx.DLZMOD_toneObserve({ cmd: "VU", args: vu }, { send: other });
     assert.equal(ask({ op: "status", sources: ["sine"] }).available, false);
     observe();
@@ -107,11 +107,10 @@ test("oscillator: every model mask and the hard limits including a silent Start"
   }, lite);
 });
 
-test("oscillator: jack changes preserve the other feeds and a wave switch crosses silence", () => {
+test("oscillator: jack changes preserve the other feeds and Stop cancels a pending ramp", () => {
   bench(({ ask, observe, advance, frames, jobs }) => {
-    ctx.DLZMOD_toneNoiseReady = true;
     observe();
-    assert.deepEqual(ask({ op: "status" }).sources, ["sine", "pink", "white"]);
+    assert.deepEqual(ask({ op: "status" }).sources, ["sine"]);
     ask(tone);
     advance(32);
     const sweep = frames.length;
@@ -123,12 +122,7 @@ test("oscillator: jack changes preserve the other feeds and a wave switch crosse
     advance(32);
     assert.equal(frames.length - before, 4);
     for (const frame of frames.slice(before)) assert.equal(frame.levels[0], -30);
-    ask({ ...tone, op: "change", outputs: 2, signal: "pink" });
-    advance(60);
-    assert.equal(frames.at(-5).gain, -80);
-    assert.equal(frames.at(-1).signal, "pink");
-    assert.equal(frames.at(-1).outputs, 2);
-    ask({ ...tone, op: "change", outputs: 2, signal: "white" });
+    ask({ ...tone, op: "change", outputs: 2 });
     const stale = jobs.get(ctx.DLZMOD_toneHub.ramp);
     assert.equal(ask({ op: "stop" }).running, false);
     advance(32);

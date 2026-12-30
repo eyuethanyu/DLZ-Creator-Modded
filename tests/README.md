@@ -16,12 +16,11 @@ source between preview and save. Check all four headphone slots per jack on both
 ## Oscillator routing (#14)
 
 Run `node --test tests/oscillator-graph.js` for the two synthetic layouts and all stereo masks.
-Run `node --test tests/oscillator-noise.js` for both test sources in memory. Run the server and
-app suites for gain ramps, session expiry, page exit and encoder handoff.
-The graph comparison in `tests/patches.sh` reports signal capabilities on each private model
+Run the server and app suites for gain ramps, session expiry, page exit and encoder handoff.
+The graph comparison in `tests/patches.sh` checks the sine descriptor on each private model
 fixture and checks that the device build has no oscillator taps. Record the report even when
-the stock comparison passes. Missing sources still block release. The simulation cannot
-establish analog isolation, actual encoder feel, signal level, smoothness or engine restart safety.
+the stock comparison passes. A missing sine descriptor blocks device playback. The simulation
+cannot establish analog isolation, encoder feel, signal level, smoothness or engine restart safety.
 
 ## What they need
 

@@ -2,7 +2,7 @@
 // engine that advertised the physical routes. A hub key would survive a restart.
 var DLZMOD_toneHub;
 function DLZMOD_toneState() {
-  if (!DLZMOD_toneHub) DLZMOD_toneHub = { engine: null, sources: [], seen: 0, owner: null, live: null, timer: null };
+  if (!DLZMOD_toneHub) DLZMOD_toneHub = { engine: null, seen: 0, owner: null, live: null, timer: null };
   return DLZMOD_toneHub;
 }
 
@@ -22,13 +22,12 @@ function DLZMOD_toneLost(send) {
   if (send === s.engine) {
     DLZMOD_toneHalt(s);
     s.engine = null;
-    s.sources = [];
   }
 }
 
 // [guess] The local DSP client's VU command carries the same map as the screen receives.
 // Ignore the screen's own capability list: only the graph can authorize a physical route.
-// A VU frame is hot, so inspect three named properties without collecting its other keys.
+// A VU frame is hot, so inspect the sine group without collecting its other keys.
 function DLZMOD_toneObserve(msg, conn) {
   try {
     if (!msg || typeof msg.cmd !== "string") return;
@@ -48,27 +47,16 @@ function DLZMOD_toneReset(cmd, conn) {
   return /^(SNAP_LOAD|SNAP_DEFAULT_LOAD|RESET|FACTORY_RESET|RESTART_GUI|DLZMOD_SETTINGS_LOAD)$/.test(cmd);
 }
 
-function DLZMOD_toneMask(vu) {
-  if (!vu || typeof vu !== "object") return 0;
-  const tone = vu["dlzmod.tone.sine"];
-  const noise = globalThis.DLZMOD_toneNoiseReady === true;
-  const pink = noise && vu["dlzmod.tone.pink"];
-  const white = noise && vu["dlzmod.tone.white"];
-  return (typeof tone === "string" && tone ? 1 : 0) | (typeof pink === "string" && pink ? 2 : 0) |
-    (typeof white === "string" && white ? 4 : 0);
-}
-
 function DLZMOD_toneMeter(send, vu) {
-  const mask = DLZMOD_toneMask(vu);
-  if (!mask && !DLZMOD_toneHub) return;
+  const field = vu && vu["dlzmod.tone.sine"];
+  const sine = typeof field === "string" && field.length > 0;
+  if (!sine && !DLZMOD_toneHub) return;
   const s = DLZMOD_toneState();
-  if (!mask && send !== s.engine) return;
+  if (!sine && send !== s.engine) return;
   const now = DLZMOD_monoNow();
-  if (send !== s.engine || mask !== s.mask || now - s.seen >= 1200) {
+  if (send !== s.engine || !sine || now - s.seen >= 1200) {
     DLZMOD_toneHalt(s);
-    s.mask = mask;
-    s.sources = ["sine", "pink", "white"].filter((_, i) => mask & (1 << i));
-    s.engine = mask ? send : null;
+    s.engine = sine ? send : null;
     if (s.engine) DLZMOD_toneWrite(s, null);
   }
   s.seen = now;
@@ -86,7 +74,6 @@ function DLZMOD_toneWrite(s, value) {
   } catch (e) {
     console.error("dlzmod: oscillator route:", e.message);
     s.engine = null;
-    s.sources = [];
     return false;
   }
 }
@@ -121,39 +108,33 @@ function DLZMOD_toneRenew(s) {
   s.timer = timer;
 }
 
-function DLZMOD_toneTarget(a, sources, lite) {
+function DLZMOD_toneTarget(a, lite) {
   if (![0, 1, true, false].includes(lite)) return null;
-  if (!sources.includes(a.signal) || !Number.isFinite(a.gain) || a.gain < -80 || a.gain > -20 ||
+  if (a.signal !== "sine" || !Number.isFinite(a.gain) || a.gain < -80 || a.gain > -20 ||
       !Number.isFinite(a.frequency) || a.frequency < 20 || a.frequency > 20000 ||
       !Number.isInteger(a.outputs) || a.outputs < 1 || a.outputs >= (lite ? 8 : 32)) return null;
   const levels = Array.from({ length: lite ? 3 : 5 }, (_, i) => a.outputs & (1 << i) ? a.gain : -80);
   return { signal: a.signal, frequency: a.frequency, gain: a.gain, outputs: a.outputs, levels };
 }
 
-// Ramp only the jacks changing level. A wave switch takes every route through silence.
+// Ramp only the jacks changing level.
 // Confirm the engine interpolates each step inside a DSP block before enabling the graph.
 function DLZMOD_toneRamp(s, goal) {
   clearTimeout(s.ramp);
   s.goal = goal;
   const from = s.live || { ...goal, levels: goal.levels.map(() => -80) };
-  const swap = from.signal !== goal.signal;
   let step = 0;
   function advance() {
     if (s.goal !== goal || !DLZMOD_toneCurrent(s)) return;
-    const down = swap && step < 4;
-    step++;
-    const fraction = (step - (swap && !down ? 4 : 0)) / 4;
-    const levels = goal.levels.map((level, i) => {
-      const start = swap && !down ? -80 : from.levels[i];
-      return start + ((down ? -80 : level) - start) * fraction;
-    });
+    const fraction = ++step / 4;
+    const levels = goal.levels.map((level, i) => from.levels[i] + (level - from.levels[i]) * fraction);
     const outputs = levels.reduce((mask, db, i) => db > -80 ? mask | (1 << i) : mask, goal.outputs);
-    const frame = { ...(down ? from : goal), outputs, levels, gain: Math.max(...levels) };
-    if (!swap && fraction < 1 && goal.signal === "sine" && from.frequency !== goal.frequency) {
+    const frame = { ...goal, outputs, levels, gain: Math.max(...levels) };
+    if (fraction < 1 && from.frequency !== goal.frequency) {
       frame.frequency = from.frequency * (goal.frequency / from.frequency) ** fraction;
     }
     if (!DLZMOD_toneWrite(s, frame)) return DLZMOD_toneHalt(s);
-    if (fraction < 1 || down) s.ramp = setTimeout(advance, 8);
+    if (fraction < 1) s.ramp = setTimeout(advance, 8);
     else if (!s.owner) DLZMOD_toneHalt(s);
   }
   advance();
@@ -176,7 +157,7 @@ function DLZMOD_toneApply(s, a, send) {
   if (a.op === "ping") return DLZMOD_tonePing(s, send);
   const begin = a.op === "start" && !s.owner;
   const change = a.op === "change" && s.owner === send;
-  const goal = DLZMOD_toneTarget(a, s.sources, globalThis.isDLZLite);
+  const goal = DLZMOD_toneTarget(a, globalThis.isDLZLite);
   if (!(begin || change) || !goal) return DLZMOD_toneHalt(s);
   s.owner = send;
   DLZMOD_toneRenew(s);
@@ -189,7 +170,7 @@ function DLZMOD_toneCommand(args, send) {
   try {
     if (DLZMOD_toneCurrent(s)) DLZMOD_toneApply(s, args || {}, send);
     const available = DLZMOD_toneCurrent(s);
-    const data = { available, running: !!s.owner, sources: available ? s.sources : [] };
+    const data = { available, running: !!s.owner, sources: available ? ["sine"] : [] };
     send({ cmd: "DLZMOD_TONE_STATE", id: 0, data });
   } catch (e) {
     DLZMOD_toneHalt(s);
