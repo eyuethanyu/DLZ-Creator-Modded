@@ -32,7 +32,7 @@ function DLZMOD_isLocal(address) {
 //   only from the mixer's own screen, always (also not paired devices)
 // - for everyone: preset folders only Mackie's own, names only plain names (no folder in them)
 // - from other devices: a track to play only from the SD card or the USB stick
-const DLZMOD_SCREEN_ONLY = ["DLZMOD_OSC", "MEDIA_DELETE", "MEDIA_RENAME", "PRESET_DELETE", "PRESET_RENAME",
+const DLZMOD_SCREEN_ONLY = ["DLZMOD_TONE", "MEDIA_DELETE", "MEDIA_RENAME", "PRESET_DELETE", "PRESET_RENAME",
   "SNAP_DELETE", "SNAP_RENAME", "SAMPLE_LOAD", "SAMPLE_PREVIEW_START", "FORMAT_USB", "FACTORY_RESET", "RESET",
   "RESTART_GUI", "DLZMOD_UPDATE_APPROVE", "DLZMOD_UPDATE_REVERT", "DLZMOD_BACKUP_DELETE", "DLZMOD_BT_NAME_SET",
   "DLZMOD_SETTINGS_LOAD"];

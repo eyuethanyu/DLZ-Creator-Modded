@@ -3,17 +3,17 @@ const { EventEmitter } = require("node:events");
 const { ctx, test, plain, HANDLERS, ROOTS } = require("./harness");
 
 const tone = { op: "start", signal: "sine", gain: -30, frequency: 1000, outputs: 1 };
-const vu = { "dlzmod.osc.sine": "AA", "dlzmod.osc.pink": "AA", "dlzmod.osc.white": "AA" };
+const vu = { "dlzmod.tone.sine": "AA", "dlzmod.tone.pink": "AA", "dlzmod.tone.white": "AA" };
 
 function bench(fn, lite = false) {
   const jobs = new Map(), frames = [], replies = [], screen = new EventEmitter();
   const old = { setTimeout: ctx.setTimeout, clearTimeout: ctx.clearTimeout, isDLZLite: ctx.isDLZLite,
     DLZMOD_monoNow: ctx.DLZMOD_monoNow, DLZMOD_sleepStore: ctx.DLZMOD_sleepStore,
-    DLZMOD_oscNoiseReady: ctx.DLZMOD_oscNoiseReady };
+    DLZMOD_toneNoiseReady: ctx.DLZMOD_toneNoiseReady };
   const previous = ctx.DLZMOD_noteState.screen;
   let now = 0, id = 0;
   ctx.DLZMOD_sleepStore = null;
-  ctx.DLZMOD_oscHub = null;
+  ctx.DLZMOD_toneHub = null;
   ctx.isDLZLite = lite;
   ctx.DLZMOD_monoNow = () => now;
   ctx.setTimeout = (callback, ms) => {
@@ -34,26 +34,26 @@ function bench(fn, lite = false) {
   };
   const send = Object.assign((msg) => replies.push(plain(msg)), { dlzmodLocal: true });
   const engine = Object.assign((msg) => {
-    assert.deepEqual(Object.keys(msg), ["dlzmod.osc"]);
-    frames.push(msg["dlzmod.osc"] ? JSON.parse(msg["dlzmod.osc"]) : null);
+    assert.deepEqual(Object.keys(msg), ["dlzmod.tone"]);
+    frames.push(msg["dlzmod.tone"] ? JSON.parse(msg["dlzmod.tone"]) : null);
   }, { dlzmodLocal: true, dlzmodSio: true });
   const conn = { send: engine };
   const socket = new EventEmitter();
-  const observe = (args = vu, client = conn) => ctx.DLZMOD_oscObserve({ cmd: "VU", args }, client);
+  const observe = (args = vu, client = conn) => ctx.DLZMOD_toneObserve({ cmd: "VU", args }, client);
   const ask = (a) => {
-    ctx.DLZMOD_oscCommand(a, send);
+    ctx.DLZMOD_toneCommand(a, send);
     const reply = replies.at(-1);
-    assert.strictEqual(reply.cmd, "DLZMOD_OSC_STATE");
+    assert.strictEqual(reply.cmd, "DLZMOD_TONE_STATE");
     return reply.data;
   };
   try {
     ctx.DLZMOD_screenConnect(send, screen);
-    ctx.DLZMOD_oscWatch(socket, conn);
+    ctx.DLZMOD_toneWatch(socket, conn);
     fn({ send, engine, conn, socket, screen, ask, observe, frames, advance, jobs, replies });
   } finally {
     screen.emit("close");
     socket.emit("disconnect");
-    ctx.DLZMOD_oscHub = null;
+    ctx.DLZMOD_toneHub = null;
     ctx.DLZMOD_noteState.screen = previous;
     Object.assign(ctx, old);
   }
@@ -63,13 +63,13 @@ test("oscillator: only the latest screen and the local engine with current VU gr
   bench(({ ask, engine, send, observe, frames, replies, advance }) => {
     const phone = Object.assign(() => assert.fail("remote reply"), { dlzmodPaired: true });
     const loopback = Object.assign(() => assert.fail("wrong screen"), { dlzmodLocal: true });
-    assert.ok(ctx.DLZMOD_cmdAllowed(HANDLERS, "DLZMOD_OSC", tone, phone, ROOTS));
-    assert.equal(ctx.DLZMOD_cmdAllowed(HANDLERS, "DLZMOD_OSC", tone, send, ROOTS), "");
-    for (const other of [send, phone, loopback]) ctx.DLZMOD_oscObserve({ cmd: "VU", args: vu }, { send: other });
+    assert.ok(ctx.DLZMOD_cmdAllowed(HANDLERS, "DLZMOD_TONE", tone, phone, ROOTS));
+    assert.equal(ctx.DLZMOD_cmdAllowed(HANDLERS, "DLZMOD_TONE", tone, send, ROOTS), "");
+    for (const other of [send, phone, loopback]) ctx.DLZMOD_toneObserve({ cmd: "VU", args: vu }, { send: other });
     assert.equal(ask({ op: "status", sources: ["sine"] }).available, false);
     observe();
     assert.deepEqual(frames, [null]);
-    for (const other of [phone, loopback, engine]) ctx.DLZMOD_oscCommand(tone, other);
+    for (const other of [phone, loopback, engine]) ctx.DLZMOD_toneCommand(tone, other);
     assert.deepEqual(frames, [null]);
     assert.deepEqual(ask({ op: "status" }), { available: true, running: false, sources: ["sine"] });
     assert.equal(ask({ ...tone, signal: "pink" }).running, false);
@@ -109,7 +109,7 @@ test("oscillator: every model mask and the hard limits including a silent Start"
 
 test("oscillator: jack changes preserve the other feeds and a wave switch crosses silence", () => {
   bench(({ ask, observe, advance, frames, jobs }) => {
-    ctx.DLZMOD_oscNoiseReady = true;
+    ctx.DLZMOD_toneNoiseReady = true;
     observe();
     assert.deepEqual(ask({ op: "status" }).sources, ["sine", "pink", "white"]);
     ask(tone);
@@ -129,7 +129,7 @@ test("oscillator: jack changes preserve the other feeds and a wave switch crosse
     assert.equal(frames.at(-1).signal, "pink");
     assert.equal(frames.at(-1).outputs, 2);
     ask({ ...tone, op: "change", outputs: 2, signal: "white" });
-    const stale = jobs.get(ctx.DLZMOD_oscHub.ramp);
+    const stale = jobs.get(ctx.DLZMOD_toneHub.ramp);
     assert.equal(ask({ op: "stop" }).running, false);
     advance(32);
     stale.callback();
@@ -143,7 +143,7 @@ test("oscillator: live VU and screen pings needed independently, reconnect requi
   bench(({ ask, observe, frames, advance, jobs }) => {
     observe();
     ask(tone);
-    const stale = jobs.get(ctx.DLZMOD_oscHub.timer);
+    const stale = jobs.get(ctx.DLZMOD_toneHub.timer);
     advance(400);
     observe();
     assert.ok(ask({ op: "ping" }).running);
@@ -179,7 +179,7 @@ test("oscillator: disconnect, recall, sleep, GUI reset and audio engine replacem
       else if (action === "sleep") {
         ctx.DLZMOD_sleepState().on = true;
         ask({ op: "ping" });
-      } else ctx.DLZMOD_oscObserve({ cmd: action }, conn);
+      } else ctx.DLZMOD_toneObserve({ cmd: action }, conn);
       advance(50);
       assert.equal(frames.at(-1), null, action);
       assert.equal(jobs.size, 0, action);
@@ -221,19 +221,19 @@ test("oscillator: changing the local screen, applying settings or pressing sleep
 });
 
 test("oscillator: raw messages, imported settings and scene data cannot restore playback", () => {
-  const snap = { "dlzmod.osc": "foo" };
-  assert.ok(ctx.DLZMOD_settingsMomentary("dlzmod.osc"));
-  assert.ok(ctx.DLZMOD_keyRefusal("dlzmod.osc", "foo", true));
-  assert.ok(ctx.DLZMOD_keyRefusal("dlzmod.osc", "foo", false));
+  const snap = { "dlzmod.tone": "foo" };
+  assert.ok(ctx.DLZMOD_settingsMomentary("dlzmod.tone"));
+  assert.ok(ctx.DLZMOD_keyRefusal("dlzmod.tone", "foo", true));
+  assert.ok(ctx.DLZMOD_keyRefusal("dlzmod.tone", "foo", false));
   ctx.DLZMOD_snapEq(snap);
-  assert.equal(snap["dlzmod.osc"], undefined);
+  assert.equal(snap["dlzmod.tone"], undefined);
   bench(({ ask, observe, engine, frames, advance }) => {
     observe();
     assert.ok(ask(tone).running);
-    ctx.DLZMOD_oscHub.engine = Object.assign(() => { throw Error("closed"); }, engine);
+    ctx.DLZMOD_toneHub.engine = Object.assign(() => { throw Error("closed"); }, engine);
     advance(32);
     assert.equal(ask({ op: "ping" }).running, false);
-    assert.equal(ctx.DLZMOD_oscHub.engine, null);
+    assert.equal(ctx.DLZMOD_toneHub.engine, null);
     assert.equal(frames.length, 2);
   });
 });

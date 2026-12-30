@@ -6,8 +6,8 @@
 // (-1); the pads their pads only, Keep Pads on (found by s.pan: Mackie's SNAP_SAVE leaves every *.mix
 // out of a snapshot), and not muted (stock's hub keeps no mute of the pads from the screen).
 function DLZMOD_snapEq(snap) {
-  if (DLZMOD_oscHub) DLZMOD_oscHalt(DLZMOD_oscHub);
-  delete snap["dlzmod.osc"];
+  if (DLZMOD_toneHub) DLZMOD_toneHalt(DLZMOD_toneHub);
+  delete snap["dlzmod.tone"];
   DLZMOD_hpSnapshot(snap);
   DLZMOD_eqFill(snap);
   for (const k of Object.keys(snap)) {

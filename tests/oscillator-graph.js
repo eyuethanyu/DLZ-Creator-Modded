@@ -42,15 +42,15 @@ function board(jacks) {
   }
   function attach() {
     graph.push(ctx.DLZMOD_hpFinish(graph, aout));
-    graph.push(ctx.DLZMOD_oscFinish(graph, aout, main, cout));
-    return Object.keys(ctx.DLZMOD_oscStatus()).sort();
+    graph.push(ctx.DLZMOD_toneFinish(graph, aout, main, cout));
+    return Object.keys(ctx.DLZMOD_toneStatus()).sort();
   }
   return { ctx, graph, pairs, main, aout, cout, tone, player, attach };
 }
 
 function run(ctx, expr, rawState, faders = {}) {
   const js = expr.replace(/@([A-Za-z0-9_.]+)/g, (_, key) => {
-    if (key === "dlzmod.osc") return JSON.stringify(rawState);
+    if (key === "dlzmod.tone") return JSON.stringify(rawState);
     if (Object.hasOwn(faders, key)) return JSON.stringify(faders[key]);
     return "0";
   });
@@ -61,7 +61,7 @@ for (const jacks of [2, 4]) {
   test(`${jacks} jacks: every selection goes only to its physical stereo destinations`, () => {
     const { ctx, graph, attach, pairs, tone, player } = board(jacks);
     const original = JSON.stringify([tone, player]);
-    assert.deepEqual(attach(), ["dlzmod.osc.pink", "dlzmod.osc.sine", "dlzmod.osc.white"]);
+    assert.deepEqual(attach(), ["dlzmod.tone.pink", "dlzmod.tone.sine", "dlzmod.tone.white"]);
     assert.equal(JSON.stringify([tone, player]), original, "censor and setup controls unchanged");
     const blocks = graph.flat(Infinity);
     const routes = blocks.filter((b) => b.type === "GainWithLinMixTo");
@@ -77,7 +77,7 @@ for (const jacks of [2, 4]) {
         for (const [i, mix] of routes.entries()) {
           const jack = Math.floor(i / 2), active = !!(outputs & (1 << jack));
           const dest = run(ctx, mix.dest, msg);
-          assert.equal(dest, active ? pairs[jack][i % 2] : ctx.DLZMOD_oscMap.silence);
+          assert.equal(dest, active ? pairs[jack][i % 2] : ctx.DLZMOD_toneMap.silence);
           assert.equal(run(ctx, mix.src, msg).name, outputs ? name : "zero");
           assert.equal(run(ctx, mix.mute, msg), !active);
           assert.equal(run(ctx, mix.gain, msg), active ? (signal === "sine" ? -20 : -40) : -200);
@@ -99,8 +99,8 @@ for (const jacks of [2, 4]) {
       assert.equal(run(ctx, mix.gain, live, { [name + ".mix"]: -30 }), -30);
       assert.equal(run(ctx, mix.gain, live, { [name + ".mix"]: 10 }), 0);
       assert.equal(run(ctx, mix.gain, live, mute), -200);
-      assert.equal(run(ctx, mix.dest, live, mute), ctx.DLZMOD_oscMap.silence);
-      assert.equal(run(ctx, mix.dest, live, { [name + ".mix"]: -200 }), ctx.DLZMOD_oscMap.silence);
+      assert.equal(run(ctx, mix.dest, live, mute), ctx.DLZMOD_toneMap.silence);
+      assert.equal(run(ctx, mix.dest, live, { [name + ".mix"]: -200 }), ctx.DLZMOD_toneMap.silence);
       assert.equal(run(ctx, mix.dest, live), pairs[bit][i % 2]);
     }
     const levels = [-40, -60, -80, -30, -20].slice(0, pairs.length);
@@ -115,9 +115,9 @@ for (const jacks of [2, 4]) {
       raw({ outputs: 1.5 }), raw({ outputs: "1" }), raw({ frequency: 19 }), raw({ frequency: 20001 }),
       raw({ frequency: "1000" }), raw({ signal: "constructor" }), raw({ gain: "0" })];
     for (const value of bad) {
-      assert.equal(ctx.DLZMOD_oscState(value), null);
-      assert.equal(ctx.DLZMOD_oscSource(value), ctx.zero);
-      for (const mix of routes) assert.equal(run(ctx, mix.dest, value), ctx.DLZMOD_oscMap.silence);
+      assert.equal(ctx.DLZMOD_toneState(value), null);
+      assert.equal(ctx.DLZMOD_toneSource(value), ctx.zero);
+      for (const mix of routes) assert.equal(run(ctx, mix.dest, value), ctx.DLZMOD_toneMap.silence);
     }
   });
 }
@@ -129,8 +129,8 @@ test("source bindings: private sweep, noise controls and retained sine value", (
   const sine = blocks.find((b) => b.type === "SineGen" && b !== tone);
   const noise = blocks.find((b) => b.type === "StereoPlayer" && b !== player);
   assert.equal(noise.file, "/run/dlzmod-osc/noise.wav");
-  assert.equal(noise.buf, ctx.DLZMOD_oscMap.waves.pink);
-  assert.equal(noise.right, ctx.DLZMOD_oscMap.waves.white);
+  assert.equal(noise.buf, ctx.DLZMOD_toneMap.waves.pink);
+  assert.equal(noise.right, ctx.DLZMOD_toneMap.waves.white);
   assert.notEqual(noise.right, player.right);
   assert.equal(sine.gain, -20);
   for (const frequency of [20, 20.5, 1000, 20000]) {
@@ -169,8 +169,8 @@ test("fail silent: unknown physical wiring, a send after Main, ambiguous or unpr
     const r = board(2);
     change(r);
     assert.deepEqual(r.attach(), []);
-    assert.ok(!JSON.stringify(r.graph).includes("@dlzmod.osc"));
-    assert.equal(r.ctx.DLZMOD_oscState(raw()), null);
+    assert.ok(!JSON.stringify(r.graph).includes("@dlzmod.tone"));
+    assert.equal(r.ctx.DLZMOD_toneState(raw()), null);
   }
 });
 
@@ -180,13 +180,13 @@ test("a stalled hub cannot renew a cached command on the next graph evaluation",
   let now = 10000;
   r.ctx.Date = { now: () => now };
   const packet = raw({ expires: now + 1200 });
-  assert.equal(r.ctx.DLZMOD_oscPlay(packet, true), true);
+  assert.equal(r.ctx.DLZMOD_tonePlay(packet, true), true);
   now += 1200;
-  assert.equal(r.ctx.DLZMOD_oscPlay(packet, true), false);
+  assert.equal(r.ctx.DLZMOD_tonePlay(packet, true), false);
   now -= 1200;
-  assert.equal(r.ctx.DLZMOD_oscPlay(packet, true), false);
-  assert.equal(r.ctx.DLZMOD_oscPlay(raw({ expires: now + 2000 }), true), false);
-  assert.equal(r.ctx.DLZMOD_oscPlay(raw({ expires: null }), true), false);
+  assert.equal(r.ctx.DLZMOD_tonePlay(packet, true), false);
+  assert.equal(r.ctx.DLZMOD_tonePlay(raw({ expires: now + 2000 }), true), false);
+  assert.equal(r.ctx.DLZMOD_tonePlay(raw({ expires: null }), true), false);
 });
 
 test("offer only recognized sources; no name or control shared with a stock plugin", () => {
@@ -194,10 +194,10 @@ test("offer only recognized sources; no name or control shared with a stock plug
   t.player.loop = false;
   delete t.tone.enable;
   t.tone.bypass = "!@censorBleep";
-  assert.deepEqual(t.attach(), ["dlzmod.osc.sine"]);
-  assert.equal(t.ctx.DLZMOD_oscSource(raw({ signal: "pink" })), t.ctx.zero);
+  assert.deepEqual(t.attach(), ["dlzmod.tone.sine"]);
+  assert.equal(t.ctx.DLZMOD_toneSource(raw({ signal: "pink" })), t.ctx.zero);
   const p = board(4);
   p.tone.freq = "@other";
-  assert.deepEqual(p.attach(), ["dlzmod.osc.pink", "dlzmod.osc.white"]);
-  assert.equal(p.ctx.DLZMOD_oscSource(raw()), p.ctx.zero);
+  assert.deepEqual(p.attach(), ["dlzmod.tone.pink", "dlzmod.tone.white"]);
+  assert.equal(p.ctx.DLZMOD_toneSource(raw()), p.ctx.zero);
 });

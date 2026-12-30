@@ -2,9 +2,9 @@ const assert = require("assert");
 const { ctx, test, reset, settings, plain, ui, settingsPage, withGlobals, fakeTimers, canvasLog, textsOf } =
   require("./harness");
 
-const command = (op, args = {}) => ["DLZMOD_OSC", { op, ...args }];
+const command = (op, args = {}) => ["DLZMOD_TONE", { op, ...args }];
 const sources = ["sine", "pink", "white"];
-const vu = { "dlzmod.osc.sine": "AA==", "dlzmod.osc.pink": "AA==", "dlzmod.osc.white": "AA==" };
+const vu = { "dlzmod.tone.sine": "AA==", "dlzmod.tone.pink": "AA==", "dlzmod.tone.white": "AA==" };
 const stopped = { running: false, available: true, sources };
 const playing = { running: true, available: true, sources };
 const press = (btn) => btn.getVal() ? btn.onToggleOFF() : btn.onToggleON();
@@ -43,8 +43,8 @@ test("oscillator: no tab, hardware binding or command from the browser, includin
     pg.setSub(6);
     assert.strictEqual(pg.sub, 0);
     assert.ok(!pg.tabs.some((t) => t.text === "Oscillator"));
-    ctx.DLZMOD_oscStatus(playing);
-    ctx.DLZMOD_oscVu(vu);
+    ctx.DLZMOD_toneStatus(playing);
+    ctx.DLZMOD_toneVu(vu);
     assert.deepStrictEqual(ui.cmds, []);
   });
 });
@@ -113,12 +113,12 @@ test("oscillator: Start requires a confirmed engine and a route, Stop works even
     const play = p.play;
     press(p.routes[1]);
     play.onPress();
-    ctx.DLZMOD_oscVu(vu);
-    ctx.DLZMOD_oscStatus({ running: false, available: false });
+    ctx.DLZMOD_toneVu(vu);
+    ctx.DLZMOD_toneStatus({ running: false, available: false });
     play.getState();
     assert.ok(!play.enabled && p.session.message.includes("unavailable"));
     play.onPress();
-    ctx.DLZMOD_oscStatus(stopped);
+    ctx.DLZMOD_toneStatus(stopped);
     press(p.routes[1]);
     play.onPress();
     assert.deepStrictEqual(ui.cmds, [command("status", { sources: [] }), command("status", { sources })]);
@@ -134,9 +134,9 @@ test("oscillator: Start requires a confirmed engine and a route, Stop works even
     assert.strictEqual(ui.cmds.length, 3, "no ping before the first acknowledgement");
     play.onPress();
     assert.deepStrictEqual(ui.cmds.at(-1), command("stop"));
-    ctx.DLZMOD_oscStatus(playing);
+    ctx.DLZMOD_toneStatus(playing);
     assert.deepStrictEqual(ui.cmds.at(-1), command("stop"), "a late ack does not reactivate sound");
-    ctx.DLZMOD_oscStatus(stopped);
+    ctx.DLZMOD_toneStatus(stopped);
     play.getState();
     assert.strictEqual(play.text, "Start");
     assert.ok(!p.session.active);
@@ -147,8 +147,8 @@ test("oscillator: Start requires a confirmed engine and a route, Stop works even
 
 test("oscillator: live changes use a single bit per jack and deselecting the last one stops", () => {
   for (const xs of [false, true]) localPage(xs, (pg, p, panel, timers) => {
-    ctx.DLZMOD_oscVu(vu);
-    ctx.DLZMOD_oscStatus(stopped);
+    ctx.DLZMOD_toneVu(vu);
+    ctx.DLZMOD_toneStatus(stopped);
     p.routes.forEach(press);
     assert.ok(p.routes.every((b) => b.getVal()));
     turn(1, 20);
@@ -156,7 +156,7 @@ test("oscillator: live changes use a single bit per jack and deselecting the las
     const mask = xs ? 7 : 31;
     const values = { signal: "sine", gain: -60, frequency: 1000, outputs: mask };
     assert.deepStrictEqual(ui.cmds.at(-1), command("start", values));
-    ctx.DLZMOD_oscStatus(playing);
+    ctx.DLZMOD_toneStatus(playing);
     assert.ok(p.session.running);
     const timer = timers.intervals.at(-1);
     assert.strictEqual(timer.ms, 400);
@@ -187,8 +187,8 @@ test("oscillator: live changes use a single bit per jack and deselecting the las
 
 test("oscillator: knob ownership follows visibility and Stock takes back Settings when needed", () => {
   localPage(false, (pg, p, panel, timers) => {
-    ctx.DLZMOD_oscVu(vu);
-    ctx.DLZMOD_oscStatus(stopped);
+    ctx.DLZMOD_toneVu(vu);
+    ctx.DLZMOD_toneStatus(stopped);
     press(p.routes[0]);
     p.play.onPress();
     const old = panel.data;
@@ -203,11 +203,11 @@ test("oscillator: knob ownership follows visibility and Stock takes back Setting
     pg.tabs[5].onToggleON();
     assert.deepStrictEqual(plain(p.session.labels), ["Sine", "Silent", "1 kHz"]);
     assert.strictEqual(p.session.outputs, 0);
-    ctx.DLZMOD_oscVu(vu);
-    ctx.DLZMOD_oscStatus(stopped);
+    ctx.DLZMOD_toneVu(vu);
+    ctx.DLZMOD_toneStatus(stopped);
     press(p.routes[1]);
     p.play.onPress();
-    ctx.DLZMOD_oscStatus(playing);
+    ctx.DLZMOD_toneStatus(playing);
     const timer = timers.intervals.at(-1);
     panel.data = ["another page"];
     pg.onHide();
@@ -225,27 +225,27 @@ test("oscillator: knob ownership follows visibility and Stock takes back Setting
 test("oscillator: lost engine, scene recall, sleep or reconnection all require a new Start", () => {
   localPage(false, (pg, p, panel, timers) => {
     const start = () => {
-      ctx.DLZMOD_oscVu(vu);
-      ctx.DLZMOD_oscStatus(stopped);
+      ctx.DLZMOD_toneVu(vu);
+      ctx.DLZMOD_toneStatus(stopped);
       press(p.routes[1]);
       p.play.onPress();
-      ctx.DLZMOD_oscStatus(playing);
+      ctx.DLZMOD_toneStatus(playing);
       assert.ok(p.session.active);
     };
     start();
-    ctx.DLZMOD_oscStatus(stopped);
+    ctx.DLZMOD_toneStatus(stopped);
     assert.ok(!p.session.running && !p.session.active);
-    ctx.DLZMOD_oscStatus({ available: false, running: false, error: "Audio engine restarted" });
+    ctx.DLZMOD_toneStatus({ available: false, running: false, error: "Audio engine restarted" });
     assert.ok(!p.session.available);
     ctx.DLZMOD_connected();
     assert.strictEqual(p.session.outputs, 0);
     start();
     ctx.Data.data["dlzmod.sleep"] = 1;
-    ctx.DLZMOD_oscReconnect();
+    ctx.DLZMOD_toneReconnect();
     assert.strictEqual(p.session, null);
     assert.deepStrictEqual(ui.cmds.at(-1), command("stop"));
     ctx.Data.data["dlzmod.sleep"] = 0;
-    ctx.DLZMOD_oscReconnect();
+    ctx.DLZMOD_toneReconnect();
     start();
     const timer = timers.intervals.at(-1);
     p.session.heard -= 1400;
@@ -253,7 +253,7 @@ test("oscillator: lost engine, scene recall, sleep or reconnection all require a
     assert.deepStrictEqual(ui.cmds.at(-1), command("stop"));
     assert.match(p.session.message, /No reply/);
     assert.ok(!p.session.active && !p.session.available);
-    ctx.DLZMOD_oscStatus(null);
+    ctx.DLZMOD_toneStatus(null);
     assert.ok(!p.session.available);
     pg.visible = false;
     pg.onHide();
@@ -264,20 +264,20 @@ test("oscillator: lost engine, scene recall, sleep or reconnection all require a
 test("oscillator: advertise only fresh graph sources and refuse an unsupported mode even with a hub reply", () => {
   localPage(true, (pg, p, panel, timers) => {
     const status = (names) => command("status", { sources: names });
-    const sine = { "dlzmod.osc.sine": "AA==", "dlzmod.osc.pink": "", "dlzmod.osc.white": 1 };
-    ctx.DLZMOD_oscVu(null);
-    ctx.DLZMOD_oscVu({ "dlzmod.hp": "AA==" });
+    const sine = { "dlzmod.tone.sine": "AA==", "dlzmod.tone.pink": "", "dlzmod.tone.white": 1 };
+    ctx.DLZMOD_toneVu(null);
+    ctx.DLZMOD_toneVu({ "dlzmod.hp": "AA==" });
     assert.deepStrictEqual(ui.cmds, [status([])]);
     press(p.routes[1]);
-    ctx.DLZMOD_oscStatus(stopped);
+    ctx.DLZMOD_toneStatus(stopped);
     p.play.onPress();
     assert.strictEqual(ui.cmds.length, 1, "older engine: no VU for this page");
-    ctx.DLZMOD_oscVu(sine);
-    ctx.DLZMOD_oscVu(sine);
+    ctx.DLZMOD_toneVu(sine);
+    ctx.DLZMOD_toneVu(sine);
     assert.deepStrictEqual(ui.cmds, [status([]), status(["sine"])], "announce once per change");
     p.play.onPress();
     assert.strictEqual(ui.cmds.length, 2, "no acknowledgement");
-    ctx.DLZMOD_oscStatus(stopped);
+    ctx.DLZMOD_toneStatus(stopped);
     turn(0, 1);
     p.play.getState();
     assert.ok(!p.play.enabled);
@@ -288,20 +288,20 @@ test("oscillator: advertise only fresh graph sources and refuse an unsupported m
     turn(0, -1);
     p.play.onPress();
     assert.strictEqual(ui.cmds.at(-1)[1].op, "start");
-    ctx.DLZMOD_oscStatus(playing);
-    ctx.DLZMOD_oscVu(vu);
+    ctx.DLZMOD_toneStatus(playing);
+    ctx.DLZMOD_toneVu(vu);
     assert.deepStrictEqual(ui.cmds.slice(-2), [command("stop"), status(sources)], "graph changed");
     assert.ok(!p.session.active);
-    ctx.DLZMOD_oscStatus({ ...stopped, sources: ["white"] });
+    ctx.DLZMOD_toneStatus({ ...stopped, sources: ["white"] });
     p.play.getState();
     assert.ok(!p.play.enabled, "the hub can further restrict the graph");
     turn(0, 2);
     p.play.getState();
     assert.ok(p.play.enabled);
     p.play.onPress();
-    ctx.DLZMOD_oscStatus(playing);
+    ctx.DLZMOD_toneStatus(playing);
     turn(0, -1);
-    ctx.DLZMOD_oscVu(sine);
+    ctx.DLZMOD_toneVu(sine);
     assert.ok(!p.session.active && timers.timeouts.at(-1).ms === 2000);
   });
 });
@@ -310,29 +310,29 @@ test("oscillator: the VU watchdog fails silent at 2 s, even if only other groups
   localPage(false, (pg, p, panel, timers) => {
     let now = 13;
     withGlobals({ performance: { timeOrigin: 1000, now: () => now } }, () => {
-      ctx.DLZMOD_oscVu(vu);
-      ctx.DLZMOD_oscStatus(stopped);
+      ctx.DLZMOD_toneVu(vu);
+      ctx.DLZMOD_toneStatus(stopped);
       press(p.routes[0]);
       p.play.onPress();
-      ctx.DLZMOD_oscStatus(playing);
+      ctx.DLZMOD_toneStatus(playing);
       const old = timers.timeouts.at(-1);
       now += 1800;
-      ctx.DLZMOD_oscVu(vu);
+      ctx.DLZMOD_toneVu(vu);
       now += 200;
       old.fn();
       assert.strictEqual(timers.timeouts.at(-1).ms, 1800);
       now += 1800;
-      ctx.DLZMOD_oscVu({ "dlzmod.hp": "AA==" });
+      ctx.DLZMOD_toneVu({ "dlzmod.hp": "AA==" });
       timers.timeouts.at(-1).fn();
       assert.ok(!p.session.active && !p.session.available);
       assert.deepStrictEqual(ui.cmds.slice(-2), [command("stop"), command("status", { sources: [] })]);
-      ctx.DLZMOD_oscStatus(stopped);
+      ctx.DLZMOD_toneStatus(stopped);
       p.play.onPress();
       assert.ok(!p.session.active, "a stale acknowledgement cannot bypass a missing VU");
       pg.setSub(0);
       const n = ui.cmds.length;
-      ctx.DLZMOD_oscVu(vu);
-      ctx.DLZMOD_oscStatus(playing);
+      ctx.DLZMOD_toneVu(vu);
+      ctx.DLZMOD_toneStatus(playing);
       old.fn();
       assert.strictEqual(ui.cmds.length, n);
     });
@@ -341,25 +341,25 @@ test("oscillator: the VU watchdog fails silent at 2 s, even if only other groups
 
 test("oscillator: stalled timers, sleep and a hidden parent cannot renew or start an old lease", () => {
   localPage(true, (pg, p, panel, timers) => {
-    ctx.DLZMOD_oscVu(vu);
-    ctx.DLZMOD_oscStatus(stopped);
+    ctx.DLZMOD_toneVu(vu);
+    ctx.DLZMOD_toneStatus(stopped);
     press(p.routes[1]);
     p.session.seen -= 2001;
     p.play.onPress();
     assert.deepStrictEqual(ui.cmds.at(-1), command("status", { sources: [] }));
     assert.ok(!p.session.active);
-    ctx.DLZMOD_oscVu(vu);
-    ctx.DLZMOD_oscStatus(stopped);
+    ctx.DLZMOD_toneVu(vu);
+    ctx.DLZMOD_toneStatus(stopped);
     p.play.onPress();
-    ctx.DLZMOD_oscStatus(playing);
+    ctx.DLZMOD_toneStatus(playing);
     const timer = timers.intervals.at(-1);
     p.session.seen -= 2020;
     timer.fn();
     assert.deepStrictEqual(ui.cmds.slice(-2), [command("stop"), command("status", { sources: [] })]);
-    ctx.DLZMOD_oscVu(vu);
-    ctx.DLZMOD_oscStatus(stopped);
+    ctx.DLZMOD_toneVu(vu);
+    ctx.DLZMOD_toneStatus(stopped);
     p.play.onPress();
-    ctx.DLZMOD_oscStatus(playing);
+    ctx.DLZMOD_toneStatus(playing);
     pg.visible = false;
     timers.intervals.at(-1).fn();
     assert.deepStrictEqual(ui.cmds.at(-1), command("stop"));

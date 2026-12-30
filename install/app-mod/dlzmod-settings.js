@@ -57,7 +57,7 @@ function DLZMOD_settingsPage(parent, y) {
   Data.regWidget("dlzmod.spectrum", DLZMOD_rtaSwitched);
   Data.regWidget("dlzmod.rta", DLZMOD_rtaChanged);
   Data.regWidget("dlzmod.updateSeen", DLZMOD_syncDots);
-  Data.regWidget("dlzmod.sleep", DLZMOD_oscReconnect);
+  Data.regWidget("dlzmod.sleep", DLZMOD_toneReconnect);
   const top = 44 + 8;   // sub-tabs (44) and a gap, then the panels
   return new Widget(parent, {
     anchors: [0, y, null, null, true, true],
@@ -83,20 +83,20 @@ function DLZMOD_settingsPage(parent, y) {
       this.time = DLZMOD_timePanel(this, 0, top, 914);
       this.network = DLZMOD_networkPanel(this, 0, top, 914);
       this.pair = DLZMOD_pairPanel(this, 0, top, 914);
-      this.osc = DLZMOD_external() ? null : DLZMOD_oscPanel(this, top, 914);
+      this.oscillator = DLZMOD_external() ? null : DLZMOD_tonePanel(this, top, 914);
       this.about = DLZMOD_aboutPanel(this, 0, top, 914);
       this.groups = [[this.screen, this.meters], [this.colours], [this.time], [this.network], [this.pair],
-        [this.about], this.osc ? [this.osc] : []];
+        [this.about], this.oscillator ? [this.oscillator] : []];
       this.setSub(0);
       setInterval(() => DLZMOD_pagePoll(this), 3000);
     },
     setSub: function (i) {
-      if (i === 6 && !this.osc) return;
-      if (this.sub === 6 && i !== 6) DLZMOD_oscLeave(this.osc);
+      if (i === 6 && !this.oscillator) return;
+      if (this.sub === 6 && i !== 6) DLZMOD_toneLeave(this.oscillator);
       this.sub = i;
       if (this.pair) this.pair.revealPin(false);   // leaving or opening Remote Control hides the PIN
       this.groups.forEach((g, j) => g.forEach((p) => p.setVisible(j === i)));
-      if (i === 6) DLZMOD_oscEnter(this.osc);
+      if (i === 6) DLZMOD_toneEnter(this.oscillator);
       if (i === 2) $NET.cmd("DLZMOD_TIME", { op: "status" });
       if (i === 3) $NET.cmd("DLZMOD_NET", { op: "status" });
       if (i === 4) $NET.cmd("DLZMOD_NET", { op: "status", only: "pair" });
@@ -109,7 +109,7 @@ function DLZMOD_settingsPage(parent, y) {
       this.update();
     },
     onShow: function () {
-      if (this.sub === 6) DLZMOD_oscEnter(this.osc);
+      if (this.sub === 6) DLZMOD_toneEnter(this.oscillator);
       this.pair.revealPin(false);
       $NET.cmd("DLZMOD_NET", { op: "status" });
       $NET.cmd("DLZMOD_TIME", { op: "status" });
@@ -117,7 +117,7 @@ function DLZMOD_settingsPage(parent, y) {
       if (this.sub === 5) $NET.cmd("DLZMOD_BACKUP", {});
       if (this.sub === 5) setTimeout(DLZMOD_releaseSeen, 0);
     },
-    onHide: function () { DLZMOD_oscLeave(this.osc); },
+    onHide: function () { DLZMOD_toneLeave(this.oscillator); },
   });
 }
 

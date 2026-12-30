@@ -218,9 +218,9 @@ outputs. It requires the matching stock gain and mute bindings, distinct convert
 Main copy and no further Main reader after its limiter. It inserts a private mono test signal into
 both sides of that copy before limiting. Each selected headphone gets the signal at the graph tail,
 after the digital sends and headphone correction. Each gate mirrors the jack's fader up to unity
-and its mute. The transient `dlzmod.osc` string selects a source, frequency, dB level and output
+and its mute. The transient `dlzmod.tone` string selects a source, frequency, dB level and output
 mask (bit 0 Main, bits 1–4 headphones in order). Missing or invalid data, an unsupported source,
-no outputs or -80 dB disconnects all destinations. An advertised `dlzmod.osc.*` group reuses
+no outputs or -80 dB disconnects all destinations. An advertised `dlzmod.tone.*` group reuses
 the limiter input meter [static].
 
 The descriptor shapes for a separately controlled 1 kHz, -20 dB censor generator and a stereo

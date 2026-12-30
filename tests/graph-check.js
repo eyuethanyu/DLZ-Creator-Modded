@@ -98,7 +98,7 @@ function run(file, inspectOsc = false) {
 const stock = run(stockFile), patched = run(patchedFile, true);
 const shipping = run(patchedFile);
 assert.ok(!shipping.blocks.some((b) => /^dlzmodOsc/.test(b.buf)));
-assert.ok(!Object.keys(shipping.vus).some((k) => k.startsWith("dlzmod.osc.")));
+assert.ok(!Object.keys(shipping.vus).some((k) => k.startsWith("dlzmod.tone.")));
 const usesExtraBand = (b) => /\.eq\.b(?:[4-9]|10)\./.test(JSON.stringify(b.p));
 const isExtraBand = (b) => b.type === "EqBand" && usesExtraBand(b);
 const withEq = patched.blocks;
@@ -114,10 +114,10 @@ const check = (ok, what) => {
 // synthetic shape match stand in for either graph. Filter only our private buffers
 // after proving that the only physical destinations are the explicit output gates.
 const oscBlocks = patched.blocks.filter((b) => /^dlzmodOsc/.test(b.buf));
-const oscSignals = ["sine", "pink", "white"].filter((s) => patched.vus["dlzmod.osc." + s]);
+const oscSignals = ["sine", "pink", "white"].filter((s) => patched.vus["dlzmod.tone." + s]);
 if (oscSignals.length) {
   const ctx = patched.ctx;
-  const pairs = ctx.DLZMOD_oscMap.pairs.map((jack) => jack.map((out) => out.name));
+  const pairs = ctx.DLZMOD_toneMap.pairs.map((jack) => jack.map((out) => out.name));
   const firstOsc = patched.blocks.indexOf(oscBlocks[0]);
   const firstLim = patched.blocks.findIndex((b) => b.p.vu === "dlzmodLimIn");
   const lastTap = patched.blocks.reduce((last, b, i) => b.type === "CopyTo" ? i : last, -1);
@@ -126,18 +126,18 @@ if (oscSignals.length) {
     patched.blocks.indexOf(taps[1]) < firstLim && patched.blocks.indexOf(taps[2]) > lastTap,
   "oscillator: Main before its physical limiter, headphones after the digital sends");
   check(oscBlocks.every((b) => ["SineGen", "StereoPlayer", "Clear", "GainWithLinMixTo"].includes(b.type)) &&
-    taps.every((b) => b.buf === "dlzmodOscOff" && b.p.src === "DLZMOD_oscSource(@dlzmod.osc)" &&
-      b.p.dest.startsWith("DLZMOD_oscDest(") && b.p.gain.startsWith("DLZMOD_oscLevel(")),
+    taps.every((b) => b.buf === "dlzmodOscOff" && b.p.src === "DLZMOD_toneSource(@dlzmod.tone)" &&
+      b.p.dest.startsWith("DLZMOD_toneDest(") && b.p.gain.startsWith("DLZMOD_toneLevel(")),
   "oscillator: only private source blocks and the checked physical destinations");
   const expected = nhpDestinations();
   check(JSON.stringify(pairs) === JSON.stringify(expected), "oscillator: identified Main and physical headphone slots");
   for (const signal of oscSignals) {
-    check(JSON.stringify(patched.vus["dlzmod.osc." + signal]) === JSON.stringify(["dlzmodLimIn"]),
+    check(JSON.stringify(patched.vus["dlzmod.tone." + signal]) === JSON.stringify(["dlzmodLimIn"]),
       "oscillator: capability for " + signal);
     const wrong = [];
     for (let outputs = 0; outputs < (1 << pairs.length); outputs++) {
       const cmd = JSON.stringify({ signal, gain: -40, frequency: 1000, outputs, expires: Date.now() + 1200 });
-      const bind = (v) => vm.runInContext(v.replaceAll("@dlzmod.osc", JSON.stringify(cmd))
+      const bind = (v) => vm.runInContext(v.replaceAll("@dlzmod.tone", JSON.stringify(cmd))
         .replace(/@(m|a\.[0-3])\.(mix|mute)/g, "0"), ctx);
       taps.forEach(({ p }, i) => {
         const name = bind(p.dest).name;
@@ -827,7 +827,7 @@ delete rest["smp.gain"];
 delete rest["dlzmod.lim"];
 check(JSON.stringify(rest["dlzmod.hp"]) === JSON.stringify(["dlzmodLimIn"]), "matched headphone output EQ advertised");
 delete rest["dlzmod.hp"];
-for (const signal of oscSignals) delete rest["dlzmod.osc." + signal];
+for (const signal of oscSignals) delete rest["dlzmod.tone." + signal];
 check(JSON.stringify(rest) === JSON.stringify(stock.vus), `Mackie's ${Object.keys(stock.vus).length} VU groups as they were`);
 
 checkEqBands();

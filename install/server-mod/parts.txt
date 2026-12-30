@@ -23,7 +23,7 @@ dlzmod-server-defaults.js
 # Per-jack correction and the gain ramp on recall
 dlzmod-server-headphones.js
 # Test signal, screen lease and physical routes
-dlzmod-server-osc.js
+dlzmod-server-oscillator.js
 # a clock that never jumps, finishing recordings without a shell, media back to read-only
 dlzmod-server-media.js
 # a recording that cannot start says why on screen
