@@ -116,10 +116,10 @@ PAD_COLOR_LISTS = (
 EQ_FREQS = "[200,1e3,5e3,1e4,50,100,400,2000,3200,16000]"
 EQ_GRAPH_BANDS = str([f"b{n}" for n in range(1, 11)])
 EQ_TITLES = ",".join(f'lang.BAND+" {n}"' for n in range(2, 11)) + "][s]"
-EQ_RESET = '"b3.type":"bell",' + "".join(
+EQ_RESET = "".join(
     f'"b{n}.bypass":0,"b{n}.freq":DEFAULT_EQ_FREQS[{n - 1}],"b{n}.gain":0,"b{n}.q":EQ_DEF_Q,'
     f'"b{n}.slope":12,"b{n}.type":"bell",' for n in range(4, 11)
-) + '"hp.bypass":1'
+)
 
 
 def eq_panel(key):
@@ -631,7 +631,7 @@ APP_PATCHES = [
         # PageEQ.sync: the selected channel (its key prefix, "i.0.", "m." ...) onto the page
         "eq spectrum: the EQ page's channel",
         "sync(t){let e=SELECTED();if(!e)return;let i=e.prefix;this.eq.setPrefix(i),",
-        "sync(t){let e=SELECTED();if(!e)return;let i=e.prefix;DLZMOD_rtaSync(this,i),this.eq.setPrefix(i),",
+        "sync(t){let e=SELECTED();if(!e)return;let i=e.prefix;DLZMOD_rtaSync(this,i),DLZMOD_eqPrefix(this,i),",
     ),
     (
         # PageEQ.initWidgets: the EQ switch moves up in its box, the Spectrum switch goes under it
@@ -867,7 +867,7 @@ APP_PATCHES = [
     (
         "eq, ten bands: Reset",
         '"b3.type":"bell","hp.bypass":1',
-        EQ_RESET,
+        '"b3.type":"bell",...DLZMOD_eqReset({' + EQ_RESET + '}),"hp.bypass":1',
     ),
     # the headphone page (PageAux): a Hear Solo switch per headphone (a.N.dlzmodSolo, the graph
     # patches) under the Color button, and the computer send on the USB pair chosen for the headphone

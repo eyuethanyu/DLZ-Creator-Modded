@@ -84,8 +84,9 @@ below. Most start as stock: turn on what you want; the few that are on from the 
 - Meters before the fader, after it, or both, with yellow and red zones and a dB scale *(Display)*
 - Hide the header bar for more room; messages still show for a moment *(Display)*
 - Tap *Spectrum* to cycle through Off, Pre-EQ and Post-EQ behind the channel's EQ curve *(Channel, EQ)*
-- Adjust ten parametric bands on every channel with EQ. Tap *EQ 1-10* to choose a band when dots
-  overlap *(Channel, EQ)*
+- Choose 3 to 10 EQ bands for all channels, the main mix and headphones *(Display → EQ bands)*. The default is 10. Reducing the count bypasses higher bands immediately and can change
+  the sound. Raising it restores their settings. Tap the numbered EQ button to select overlapping dots
+  *(Channel, EQ)*
 - A high-contrast look, your own background and your own colour for the faders, meters and what is
   selected *(Colors)*
 - Sleep mode: screen and lights off while the sound keeps running, from a button, a pad or after a
@@ -126,7 +127,7 @@ below. Most start as stock: turn on what you want; the few that are on from the 
   Shorten long headphone names to 18 characters. You can rename, skip, or confirm replacement.
   Headphone slots can store a preamp between −30 and 0 dB. Channel and master presets need your
   confirmation to omit a nonzero preamp. Recall the saved preset when you want to hear it.
-- Set the stereo ten-band EQ for each headphone, with a preamp, bypass and four named profiles
+- Set the stereo EQ for each headphone, with a preamp, bypass and four named profiles
   per jack *(headphone page, EQ)*
 - Choose per headphone whether it hears solo *(headphone page, Hear Solo)*
 - Every headphone mix to the computer at the same time, each on USB channels you choose: 3-4, 5-6, 7-8

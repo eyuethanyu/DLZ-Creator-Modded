@@ -65,3 +65,38 @@ test("Mod page: header and meter marks follow a change from any screen; the befo
     assert.ok(pg.meters.updates > before, "repainted: hiding alone leaves the rows drawn");
   }
 });
+
+test("EQ bands: all eight choices, ten by default, shared with the open jack editor", () => {
+  reset();
+  settings();
+  const choices = settingsPage().screen.eqBands;
+  const saved = ctx.DLZMOD_hpFlat();
+  saved[0] = 1;
+  saved[30] = 5;
+  ctx.Data.data["dlzmod.hp.0.1"] = JSON.stringify(["Studio", saved]);
+  assert.strictEqual(ctx.DLZMOD_eqCount(), 10);
+  const draft = ctx.DLZMOD_hpFlat();
+  draft[0] = 1;
+  draft[1] = -3;
+  draft[30] = 6;
+  const popup = ctx.DLZMOD_hpOpen(0, draft, 1, 9);
+  for (const n of [3, 4, 5, 6, 7, 8, 9, 10]) {
+    const b = choices[n - 3];
+    assert.strictEqual(b.text, String(n));
+    b.onPress();
+    regs["dlzmod.eqBands"].forEach((sync) => sync());
+    assert.strictEqual(ctx.DLZMOD_eqCount(), n);
+    assert.strictEqual(popup.tabs.filter((tab) => tab.visible).length, n);
+    assert.strictEqual(popup.band, 2);
+    assert.strictEqual(popup.warning.includes("clip"), n === 10);
+  }
+  choices[0].onPress();
+  ui.widgets.find((w) => w.parent === popup && w.text === "Flat").onPress();
+  assert.strictEqual(draft[30], 6, "Flat resets just the visible bands");
+  assert.strictEqual(draft.length, 32);
+  popup.recall();
+  assert.deepStrictEqual(plain(draft), plain(saved));
+  assert.strictEqual(ctx.DLZMOD_eqCount(), 3);
+  popup.close();
+  settings();
+});

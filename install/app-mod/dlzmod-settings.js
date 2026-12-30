@@ -60,6 +60,9 @@ function DLZMOD_settingsPage(parent, y) {
   Data.regWidget("dlzmod.hideHeader", DLZMOD_applyHeader);   // also when changed from a browser
   Data.regWidget("dlzmod.meterMarks", DLZMOD_applyMeterMarks);
   for (const k of ["dlzmod.theme", "dlzmod.bgColor", "dlzmod.faderColor"]) Data.regWidget(k, DLZMOD_themeChanged);
+  Data.regWidget("dlzmod.eqBands", () => {
+    if (DLZMOD_hpEditor) DLZMOD_hpEditor.refresh();
+  });
   Data.regWidget("dlzmod.spectrum", DLZMOD_rtaSwitched);
   Data.regWidget("dlzmod.rta", DLZMOD_rtaChanged);
   Data.regWidget("dlzmod.updateSeen", DLZMOD_syncDots);

@@ -11,6 +11,7 @@ function DLZMOD_snapEq(snap) {
   DLZMOD_hpSnapshot(snap);
   DLZMOD_eqFill(snap);
   for (const k of Object.keys(snap)) {
+    if (DLZMOD_eqHeld(k)) delete snap[k];
     const a = /^a\.(\d+)\.send2usb$/.exec(k);
     if (a && !(`a.${a[1]}.dlzmodSolo` in snap)) snap[`a.${a[1]}.dlzmodSolo`] = a[1] === "0" ? 1 : 0;
     const s = /^([pv]\.\d+\.)src$/.exec(k) || /^(s\.)pan$/.exec(k);
@@ -18,6 +19,14 @@ function DLZMOD_snapEq(snap) {
     if (k === "s.pan" && !("s.dlzmodPads" in snap)) snap["s.dlzmodPads"] = 1;
     if (k === "s.pan" && !("s.mute" in snap)) snap["s.mute"] = 0;
   }
+}
+
+// A validated import owns its explicitly supplied filters through the last gain step.
+// Scene reads can finish after the message loop checked their command.
+function DLZMOD_eqHeld(key) {
+  const recall = DLZMOD_settingsState && DLZMOD_settingsState.eqRecall;
+  if (!recall) return false;
+  return key === "dlzmod.eqBands" || (DLZMOD_stripEq(key) && Object.hasOwn(recall, key));
 }
 
 // DLZ Creator manual p. 43. Use the same physical units on the screen and in the hub.
