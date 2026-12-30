@@ -11,32 +11,41 @@ name: announce
 on:
   release:
     types: [published]
+  workflow_call:
+    inputs:
+      tag:
+        required: true
+        type: string
+    secrets:
+      DISCORD_WEBHOOK:
+        required: false
 
 permissions:
   contents: read
 
 jobs:
   discord:
-    if: ${{ !contains(github.event.release.tag_name, '-test') }}
+    if: ${{ !contains(inputs.tag || github.event.release.tag_name, '-test') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 2
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: refs/tags/${{ inputs.tag || github.event.release.tag_name }}
           fetch-depth: 0
 
       # as release.yml: a release is only made from main (a release published by hand from another
       # branch is not announced)
       - name: Check the tag is on main
         env:
-          TAG: ${{ github.event.release.tag_name }}
+          TAG: ${{ inputs.tag || github.event.release.tag_name }}
         run: |
-          git merge-base --is-ancestor "$GITHUB_SHA" origin/main \
+          git merge-base --is-ancestor HEAD origin/main \
             || { echo "::error::$TAG is not on main: no message in Discord"; exit 1; }
 
       - name: Message in Discord
         env:
-          TAG: ${{ github.event.release.tag_name }}
+          TAG: ${{ inputs.tag || github.event.release.tag_name }}
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}

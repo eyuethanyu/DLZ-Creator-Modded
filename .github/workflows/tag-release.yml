@@ -1,0 +1,40 @@
+name: tag release
+
+on:
+  push:
+    branches: [main]
+    paths: [VERSION]
+
+permissions:
+  contents: write
+  actions: write
+
+jobs:
+  tag:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Tag the merged release commit and start its build
+        env:
+          BEFORE: ${{ github.event.before }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag=$(tr -d '\r\n' < VERSION)
+          previous=$(git show "$BEFORE:VERSION" | tr -d '\r\n')
+          [ "$tag" != "$previous" ] || exit 0
+          [[ $tag =~ ^v[0-9]\.[0-9]{1,2}\.[0-9]{1,2}$ ]]
+          bash install/release/release-notes.sh "$tag" >/dev/null
+          if git show-ref --verify --quiet "refs/tags/$tag"; then
+            [ "$(git cat-file -t "refs/tags/$tag")" = tag ]
+            [ "$(git rev-parse "refs/tags/$tag^{commit}")" = "$GITHUB_SHA" ]
+          else
+            git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+              tag -a "$tag" -m "$tag" "$GITHUB_SHA"
+            git push origin "refs/tags/$tag"
+          fi
+          # A tag pushed with GITHUB_TOKEN does not trigger another push workflow.
+          gh workflow run release.yml --ref "$tag"
