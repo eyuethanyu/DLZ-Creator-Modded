@@ -96,7 +96,7 @@ function DLZMOD_buttonRow(page, x) {
 function DLZMOD_brightKnobs(list) {
   // PageSettings refreshes its own panel after showing the tab that was open on exit.
   const page = DLZMOD_page();
-  if (page && page.osc && page.osc.session && page.osc.globalVisible()) return page.osc.session.knobs;
+  if (page && page.oscillator && page.oscillator.session && page.oscillator.globalVisible()) return page.oscillator.session.knobs;
   if (!Array.isArray(list) || list.length !== 3) return list;
   DLZMOD_initKeys();
   const key = "dlzmod.button";

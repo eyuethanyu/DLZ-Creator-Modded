@@ -33,14 +33,15 @@ and `install/graph-mod/dlzmod-graph.js` hold the mod's own code that the patches
 | `flash-gd32`, `upgradedaemon`, `upgraderun` drop-ins | Mackie's GD32 flasher and both updaters never run from the card. Guards |
 | `dlzmod-grow-data` + `.service` | First boot: grows `DLZDATA` to fill the card; later boots stop at once (`/var/lib/dlzmod/dlzdata-ready`) |
 | `dlzmod-update` + `.service` | The drop-in update ([updates.md](updates.md)) |
-| `dlzmod-clock` + `dlzmod-clock.service` | Gives the kernel the time zone's offset (#9, `zone`: `hwclock --systz --utc`) before the floor and again when the offset changes (summer time; see "Time zone"). Keeps the clock going forward over a power-off (#1): `dlzmod-clock.service` saves the time to `/etc/fake-hwclock.data` every minute and once more at its stop (a TERM, in the same process, so two saves never race; written next to it, then renamed). The floor, once per start: `dlzmod-update` calls `dlzmod-clock floor` on DLZDATA while it has it mounted read-only (its own mount, unmounted by its exit trap), before the mixer software; it moves the clock just past the newest file there when that is at most 2 min ahead (written after the last save, which is at most a minute old; further ahead = written elsewhere, a computer in another time zone or with a fast clock, ignored); it reads the file times raw from DLZDATA's folders in one pass (#234), falling back to `find` for what it cannot read; a search over 10 s gives no answer (how long it takes: "Clock", "The floor's search time"). Not a unit of its own: one with the default dependencies waits for `basic.target` (~16 s) and, ordered before Mackie's units (`DefaultDependencies=no`, ~9.5 s), would hold them back as long (#141), and the updaters on the cards refuse a unit without them (`shape_ok`). Cards updated from v0.3.0 or older get the floor from the first start of the new updater on. fake-hwclock stays stock: its load at sysinit, and its in-place save at a clean shutdown after ours (a power cut in that moment leaves an empty file: the clock then stays at systemd's build time, as stock; no drop-in for it, because the updaters on the cards only accept drop-ins for the units in their allowlist, `allowed` in `dlzmod-update`). A forward-only clock, not the right time ([system.md](system.md), "Clock") [static; `tests/clock.sh`]. On the dev card [device, 2026-10-28]: after each of 3 power-offs within seconds of a recording, fake-hwclock loaded the last save and the floor moved the clock 7, 34 and 55 s past the new recording, which sorted after the older ones; the floor took 0.5-0.8 s, the updater was done at ~11.6 s and Mackie's node processes started at ~11.7 s, before `basic.target` (~14.8 s), as without the floor; the saver ran from ~15 s and saved every minute; online, chrony then stepped the remaining 17-43 s |
+| `dlzmod-clock` + `dlzmod-clock.service` | Gives the kernel the time zone's offset (#9, `zone`: `hwclock --systz --utc`) before the floor and again when the offset changes (summer time; see "Time zone"). Keeps the clock going forward over a power-off (#1): `dlzmod-clock.service` saves the time to `/etc/fake-hwclock.data` every minute and once more at its stop (a TERM, in the same process, so two saves never race; written next to it, then renamed), and after each save its sign of life to `/run/dlzmod-clock` ("A failing card" below). The floor, once per start: `dlzmod-update` calls `dlzmod-clock floor` on DLZDATA while it has it mounted read-only (its own mount, unmounted by its exit trap), before the mixer software; it moves the clock just past the newest file there when that is at most 2 min ahead (written after the last save, which is at most a minute old; further ahead = written elsewhere, a computer in another time zone or with a fast clock, ignored); it reads the file times raw from DLZDATA's folders in one pass (#234), falling back to `find` for what it cannot read; a search over 10 s gives no answer (how long it takes: "Clock", "The floor's search time"). Not a unit of its own: one with the default dependencies waits for `basic.target` (~16 s) and, ordered before Mackie's units (`DefaultDependencies=no`, ~9.5 s), would hold them back as long (#141), and the updaters on the cards refuse a unit without them (`shape_ok`). Cards updated from v0.3.0 or older get the floor from the first start of the new updater on. fake-hwclock stays stock: its load at sysinit, and its in-place save at a clean shutdown after ours (a power cut in that moment leaves an empty file: the clock then stays at systemd's build time, as stock; no drop-in for it, because the updaters on the cards only accept drop-ins for the units in their allowlist, `allowed` in `dlzmod-update`). A forward-only clock, not the right time ([system.md](system.md), "Clock") [static; `tests/clock.sh`]. On the dev card [device, 2026-10-28]: after each of 3 power-offs within seconds of a recording, fake-hwclock loaded the last save and the floor moved the clock 7, 34 and 55 s past the new recording, which sorted after the older ones; the floor took 0.5-0.8 s, the updater was done at ~11.6 s and Mackie's node processes started at ~11.7 s, before `basic.target` (~14.8 s), as without the floor; the saver ran from ~15 s and saved every minute; online, chrony then stepped the remaining 17-43 s |
 | `dlzmod-bootlog` + `.service` | The syslog of the last 4 SD-system starts (this one included, with its report), for `DLZDATA/dlzmod-logs/`, readable in any card reader ([modding-guide.md](modding-guide.md), "Dev loop"). Not a step of the start since #136: `dlzmod-bootreport` starts it at its end; it writes only to `/run/dlzmod-bootlog/`, and server.js copies the file to the card (`DLZMOD_bootlogCopy`, like the update upload: through the queue of remounts, not while recording, temp file, fsync, renames, read-only again after it). Before, it mounted DLZDATA itself at ~10 s, where starts hang (#81): a start that froze during the copy left a broken FAT chain in its own file, and the next start's rename hit `fat_free_clusters: deleting FAT entry beyond EOF`, the kernel set DLZDATA read-only, and the script still logged "wrote" [device] |
 | `dlzmod-netlog` + `.service` | For development cards (#136; installed on every card, idle without its setting file): the journal of the start (RAM, kernel lines included) sent line by line over UDP to a PC, so a start that hangs before its log reaches the card leaves one on the PC. Off without `/var/lib/dlzmod/netlog` (`<IPv4> <port>`, written by `dev/netlog.sh`); waits for a route (Wi-Fi at ~15-25 s), then sends everything since the start and follows. The kernel has no netconsole (`CONFIG_NETCONSOLE` not set) [static] |
 | `dlzmod-pinlog` + `.service`, `dlzmod-diagsnap` | Diagnostic Logging (#302; installed on every card, idle without its marker `/var/lib/dlzmod/diag-on`): the pin log and the snapshot, see "Diagnostic Logging" below |
-| `dlzmod-bootreport` + `.service` | One report per start in the syslog (so in the next boot log copy), written once the start is done (the script waits at least 90 s, at most 5 min from its own start a few seconds after `basic.target`; not ordered after `multi-user.target`, so a start that hangs between `basic.target` and it still gets a report naming the waiting jobs; a hang before `basic.target`, or power off within those first 90 s, gets none, #180) at the lowest priority, `Type=exec` so nothing waits for it: `systemd-analyze` times, the critical chain of `multi-user.target`/`dspserver`/`glesgui`, the 15 slowest units, each mixer and dlzmod service's start, restarts and state, failed units, the audio chips' start from dspserver's own lines (they are priority info, so a chip that does not answer is not among the warnings; lines that differ only in their numbers, like the retries, collapse into one and a count; the first 30 lines, then the failure lines whatever comes before them), the start's warnings and errors (first 100, without the bodies of kernel stack dumps: their `CPU: ... Tainted` line stays). Its lines start with `dlzmod-bootreport` (#136). On the device [device]: the report comes ~2.5 min after power-on, because the start counts as done only when the stock `systemd-networkd-wait-online` gives up (2 min; the mixer itself is up at ~24 s); ~180 lines, all in the syslog (no rate limit hit); the stack dump filter took one start's warnings from 142 lines to 48 |
+| `dlzmod-bootreport` + `.service` | One report per start in the syslog (so in the next boot log copy), written once the start is done (the script waits at least 90 s, at most 5 min from its own start a few seconds after `basic.target`; not ordered after `multi-user.target`, so a start that hangs between `basic.target` and it still gets a report naming the waiting jobs; a hang before `basic.target`, or power off within those first 90 s, gets none, #180) at the lowest priority, `Type=exec` so nothing waits for it: `systemd-analyze` times, the critical chain of `multi-user.target`/`dspserver`/`glesgui`, the 15 slowest units, each mixer and dlzmod service's start, restarts and state, failed units, the audio chips' start from dspserver's own lines (they are priority info, so a chip that does not answer is not among the warnings; lines that differ only in their numbers, like the retries, collapse into one and a count; the first 30 lines, then the failure lines whatever comes before them), the card (ext4's error count, read-only or not, what the check before the start said), the start's warnings and errors (first 100, without the bodies of kernel stack dumps: their `CPU: ... Tainted` line stays). Its lines start with `dlzmod-bootreport` (#136). On the device [device]: the report comes ~2.5 min after power-on, because the start counts as done only when the stock `systemd-networkd-wait-online` gives up (2 min; the mixer itself is up at ~24 s); ~180 lines, all in the syslog (no rate limit hit); the stack dump filter took one start's warnings from 142 lines to 48 |
 | `dspserver` drop-in: line-buffered stdout | `LD_PRELOAD` of coreutils' `libstdbuf.so` with `_STDBUF_O=L` (what `stdbuf -oL` does; stock's `ExecStart` kept), so dspserver's own lines reach the log as they are written ([components/dspserver.md](components/dspserver.md), "Log and audio chip start") (#136). Works on the device: the chip start lines are in the log at ~27 s of every start [device] |
 | `dlzmod-wait-hub` (from the `dspserver` drop-in) | dspserver waits until server.js listens on port 80, then until glesgui is past its stops (#239, its `/dev/dri` file; 50 s at most in all). If dspserver is done before server.js, the mixer has no audio and ignores REC until a restart, although dspserver does retry its connection (#257, `components/dspserver.md`). Stock gets the order by luck of timing; a slow first boot flips it [device] |
 | `glesgui`, `evolve-node`, `evolve-app` drop-ins | Normal scheduling (`other`, priority 0, nice -20 kept) instead of stock's real-time FIFO 20, which let glesgui and node starve the rest of a start ([system.md](system.md), "Scheduling") (#140). An update checked by a v0.2.0 updater leaves them out (its allowlist); the new updater places them at the next start without an update file (also one that went missing), effective the start after ([updates.md](updates.md)) |
+| `dlzmod-restart-pace` (from the drop-ins of `glesgui`, `evolve-node`, `evolve-app`, `weston-mackie`, `dspserver`, and `dlzmod-faderlink`) | A program that keeps crashing is started again for ~5 min, with a growing pause ("After a crash" below) |
 | `dlzmod-update`, `dlzmod-grow-data` drop-ins | `DefaultDependencies=no` with `After=sysinit.target` and the shutdown ordering, so these two no longer wait for `basic.target` (the FPGA load) and Mackie's node processes, ordered after them, start when stock starts them: the mixer view ~7-9 s sooner [device] ([system.md](system.md), "Boot and services") (#141). Brought and placed like the scheduling drop-ins; the updater takes them only with its own text |
 | `90-dlzmod-usb-wifi.rules`, `70-dlzmod-wifi-zerocd.rules` + `dlzmod-zerocd-eject` | USB Wi-Fi stick support (below) |
 | `ssh.service.d/dlzmod.conf` | SSH only when turned on from the screen (below) |
@@ -80,7 +81,7 @@ The 8 guards are hash-pinned in the updater: a package that changes one needs a 
     temp files; unknown commands get `data:false` instead of silence
   Accepted: snapshots are not filtered on load (snapshots saved on the mixer may hold pad sample
   files). `srv_data.json` and the presets are no longer served to other devices (#45, below).
-- **Control from other devices** (#45): below, "Remote Control".
+- **Remote Control** (#45): control from other devices, below.
 - **Media back to read-only** (#98): stock remounts the SD card's DLZDATA or a USB stick `rw` to
   record, rename, delete or finish half-written recordings, and never back
   ([node-backend.md](components/node-backend.md), "Read-write remounts"), so a switch-off could
@@ -290,7 +291,7 @@ power-down (`DLZMOD_rtaVu`) [static].
   Record headroom and dropouts with Spectrum on and every band boosted or cut. The XS measurements
   for a fourth band in [dspserver](components/dspserver.md) predate ten bands.
 
-## Headphones: solo and the computer send per headphone (#60)
+## Headphones: solo and the computer send per headphone (#60, #418)
 
 Stock, solo replaces only headphone 1's sound, and every headphone's Send to USB writes USB out 3/4,
 so the screen allows one at a time ([components/mixergraph.md](components/mixergraph.md), "Features
@@ -305,13 +306,33 @@ the page in the sandbox (XS and full-size) [static]; sound not heard on a mixer 
   the defaults matter (`srv_data.json` is merged over them: a mixer that has run before gets the key
   at its next start). A snapshot saved before #60 has no such key, and loading sets only the keys
   it has; `DLZMOD_snapEq` (server, as for band 4) gives each headphone in it stock's value.
-- **Send to USB**: headphone N writes USB out `3+2N`/`4+2N` (`DLZMOD_hpUsbOut` in
-  `graph-mod/dlzmod-graph.js`): 1 on 3/4 as stock, 2 on 5/6, full-size 3 on 7/8 and 4 on 9/10. The
-  PC always gets all 14 channels; outside "record to computer" Mackie's strips write silence to
-  USB 3-12 earlier in each cycle, so a send that is off stays silent, and "record to computer" still
-  switches the sends off. The page's switch is no longer greyed out while another headphone's send is
-  on, and its label names the pair (`DLZMOD_hpUsbLabel`). Who used headphone 2's send before now
-  finds it on USB 5/6. Send to NDI stays one headphone at a time (one NDI output).
+- **Send to USB**: each headphone has its own USB pair, by default headphone N on `3+2N`/`4+2N`: 1 on
+  3/4 as stock, 2 on 5/6, full-size 3 on 7/8 and 4 on 9/10. The page's switch is not greyed out while
+  another headphone's send is on. Send to NDI stays one headphone at a time (one NDI output).
+- **Which pair** (#418): key `a.N.dlzmodUsb`, a pair's number (0 = 3/4 .. 3 = 9/10), in the same three
+  copies of the defaults as `a.N.dlzmodSolo`, headphone N on pair N. The graph's send picks its buffer
+  live (`DLZMOD_hpUsbOut` in `graph-mod/dlzmod-graph.js`, inside the condition stock has there): no
+  block more, no dspserver restart; no valid value counts as the default. `tests/graph-check.js` runs the
+  writes to all 14 slots over every way to give out the pairs, sends on and off, on both graphs [static].
+  The switch-over is as abrupt as stock's own Send to USB switch, a click while sound plays is possible
+  [guess].
+- **The other channels**: the PC always gets all 14; outside "record to computer" Mackie's strips write
+  silence to USB 3-12 earlier in each cycle, on both models, so a pair no send uses is silent, also right
+  after a change; "record to computer" uses all 14 and still switches the sends off. 11/12 (silence from a
+  strip) and 13/14 (cleared at the start of a cycle) are free on both models outside it, but not offered:
+  the four pairs are enough for the full-size's four headphones [static].
+- **One headphone per pair**: the sends copy over what is there, so two on one pair would lose one.
+  `dlzmod-server-headphones.js` keeps them apart: `DLZMOD_hpUsbSwap` (each data message, next to
+  `DLZMOD_linkMirror`) gives the headphone that has the chosen pair the other one's in the same message;
+  `DLZMOD_hpUsbSnap` (a snapshot, a settings file) and `DLZMOD_hpUsbStart` (the saved state at a start) put
+  missing, invalid and double values right.
+- **Snapshots and settings files** carry the pairs as they carry `send2usb` (stock's snapshots hold every
+  `a.N.` key). One from before the choice leaves the pairs as they are now, unlike Hear Solo: they suit
+  the computer's software, not the scene.
+- **The page**: between "Send to" and the switch a button names the pair (`DLZMOD_hpUsbButton`, with the
+  mod's mark) and opens the list (`DLZMOD_hpUsbPopup`), which says which headphone has a pair. It goes
+  with the switch while recording to a computer. Hear Solo sits at y 261 with its label on one line to
+  make the room; seen in the sandbox on both models.
 
 ## Headphone EQ and saved profiles
 
@@ -775,18 +796,25 @@ their 10 [static].
 Sub-tabs Display / Colors / Time / Network / Remote / Mod (a browser: Display / Colors / Time / Mod); layout and how to add a setting:
 [modding-guide.md](modding-guide.md), "Mod settings". Every default on these tabs equals stock.
 
-- **Hide header** (#31): more room; also hides the red pad indicators and "DEMO MODE". Mackie's
+- **Look and wording** (#427, #428): text sizes as on Mackie's own pages (buttons `E1Button`'s 12 pt semibold,
+  explanations 12 pt: larger looked out of place on the mixer), but button text white (`DLZMOD_button`) and
+  explanations in `Color.text` (`DLZMOD_note`); a warning stands in red in the question, not on the page as well. A question's
+  first button (`DLZMOD_popupButton`) is red when it deletes or replaces something (Delete, Load, Forget), as in
+  Mackie's Factory Reset, else green (`tests/questions.js` has them all). "USB drive" is what recordings, settings
+  and updates go on, as Mackie calls it; "Wi-Fi stick" the adapter.
+
+- **Hide Header** (#31): more room; also hides the red pad indicators and "DEMO MODE". Mackie's
   messages (toasts: "Saved: …", "Loaded: …", "Renamed", …) still show (#58): for their time (3 s) a
   message-only bar in the header's look lies over the tab bar, up to the gear, on the foreground layer,
   so nothing moves [sandbox]. It stays through a page switch (a snapshot load shows "Loaded: …" and
   goes to the Overview at once), a tap on it goes to the tab below, and it is gone on a full-screen
-  page or when Hide header changes [sandbox] (`DLZMOD_messageBar`, wrapping `TopBar.showMessage`). No
+  page or when Hide Header changes [sandbox] (`DLZMOD_messageBar`, wrapping `TopBar.showMessage`). No
   setting of its own: every toast follows something the owner just did.
-- **Meters** (#38), key `dlzmod.meterMode`: 0 Mackie (default), 1 Both, 2 Before fader. In Both,
+- **Meters** (#38), key `dlzmod.meterMode`: 0 Mackie (default), 1 Both, 2 Before Fader. In Both,
   a dim second bar shows the level after the gain, before the fader (`.gain`), using the second bar
   `VUMeter` has but stock never turns on, and the clip light follows it; `dlzmod.preColor` (green /
   grey) and `dlzmod.preLevel` (strong / soft) set its look. The main L/R meter is before the master
-  fader in stock already (no `.gain`, `.post` in front of the fader), so Mackie and Before fader leave
+  fader in stock already (no `.gain`, `.post` in front of the fader), so Mackie and Before Fader leave
   it as is; in Both its dim bar is that level and the bright bar is computed: the level moved by the
   fader's dB (`modVuByDb(level, VtoMix(m.mix))`, as Mackie's own aux meters do), 0 when muted, as
   Mackie until `m.mix` is known (#134). With the fader above 0 dB the bright bar is longer than the
@@ -800,23 +828,25 @@ Sub-tabs Display / Colors / Time / Network / Remote / Mod (a browser: Display / 
 - **Network** (#12, #44): Wi-Fi and SSH, below.
 - **Remote Control** (#45, #48): control from a computer's web browser, off by default; below (phones
   and tablets: Mackie's web UI does not fit them and misses touches, #52).
+  Its **OSC...** button opens OSC's page ("Control with OSC", below); the Remote tab stays lit.
 - **Mod**: two cards, as on Network. **Updates**: version with What's New, "Automatic Update Check"
   (#55), the update status line, Check for Updates... / Download Update... ([updates.md](updates.md),
   "Check for Updates"), and under it "Install Update..." (an update waiting on the card, the mixer's
-  own screen, #65), "From USB Stick..." (#220) or "Upload Update..." (a browser), with "Go Back..."
+  own screen, #65), "From USB Drive..." (#220) or "Upload Update..." (a browser), with "Go Back..."
   next to it on the mixer's own screen while the version before the last update can be put back
   ("Don't Go Back" once chosen; #56, [updates.md](updates.md), "Going back"); one button alone takes
-  the card's width. **Backup and Logs**: the installer's backup (#57, below), Diagnostics on the
-  mixer's own screen or Download Logs in a browser (#302, "Diagnostic Logging" below), the credit.
+  the card's width. **Backup and Logs**: the installer's backup (#57, below), Save Settings
+  and Load Settings, Diagnostic Logging and Save Logs on the mixer's own screen (#390, "Settings and logs on the
+  mixer itself"); in a browser Download Settings and Load Settings (#384) and Download Logs (#302,
+  "Diagnostic Logging" below); the credit.
 - **Backup row on the Mod tab** (#57) [device, XS: the row shows the card's real backup and its size;
-  Delete Backup itself static + unit tests]: "Backup of the internal
-  memory" on the Backup and Logs card shows whether the installer's backup is on the card and its size (a stat of
+  Delete Backup itself static + unit tests]: "Installer's Backup"
+  on the Backup and Logs card shows whether the installer's backup is on the card and its size (a stat of
   `DLZDATA/dlzmod-backup/emmc-user.img.zst`, never a read of the ~1 GB file), or that none is there
-  (installing again makes a new one), an unfinished `.part`, no DLZDATA seen, or "not looked at while
-  the mixer records". "Delete Backup..." sits under the row, on the mixer's own screen only
-  and only while there is something to delete; its question says it is the internal memory as it was at the
-  install (only installing again makes a new one), to copy it to a computer first and to keep it private (it holds the
-  settings). Phones and browsers see the row, not the button.
+  (only a new install makes one), an unfinished `.part`, no DLZDATA seen, or "Shown when the
+  recording has finished". "Delete..." sits next to the row, on the mixer's own screen only
+  and only while there is something to delete; its question says that only a new install can make it
+  again, to copy it to a computer first and to keep it private (it holds the settings). Phones and browsers see the row, not the button.
   - Server (`dlzmod-server-backup.js`, `DLZMOD_backup*`): `DLZMOD_BACKUP` answers `DLZMOD_BACKUP_STATE` to
     anyone; `DLZMOD_BACKUP_DELETE` (in `DLZMOD_SCREEN_ONLY`, so not for paired devices either)
     answers `DLZMOD_BACKUP_RESULT`, then the new state. Both are entries in patch.py's existing
@@ -890,7 +920,7 @@ A recording that cannot start says why in the header's message line (red, 5 s; `
 message bar shows it while the header is hidden), on the mixer's screen and in browsers alike. Node
 backend facts: [components/node-backend.md](components/node-backend.md), "Refused starts".
 
-- **Texts** ("SD card" or "USB stick", the destination Settings → Recording chose): "Not recording: no
+- **Texts** ("SD card" or "USB drive", the destination Settings → Recording chose): "Not recording: no
   SD card", "…: SD card format not supported", "…: the SD card is full", "…: the SD card is
   write-protected", "…: the SD card cannot be written to" (any other failed start), "…: no free file
   name" (`DLZMOD_recName` found none).
@@ -912,6 +942,60 @@ backend facts: [components/node-backend.md](components/node-backend.md), "Refuse
   the sample recorder, a card that fills up during a take (stock stops it: label CARD FULL).
 - Tested: unit tests only; the mixer's no card, full card, write-protected card are not yet
   [static].
+
+## A failing card (#383)
+
+A popup on the mixer's own screen when its SD card starts failing (what that looks like in the log:
+[hardware.md](hardware.md), "Running from the card"). It suggests a restart and never does one. App mod
+only (`dlzmod-failingcard.js`), the same on both models: no unit, no patch anchor, no server part.
+
+- **Where it runs**: in app.js, the process that draws the screen, every 5 s from the start of the
+  GUI. It reads `/proc`, `/sys`, `/dev/kmsg` and `/run` only, with synchronous reads (the kernel
+  answers them from memory; `fs`'s asynchronous ones share 4 threads that a hanging read could hold), and
+  starts no program. app.js itself reads no file from the card once it runs, except programs' own pages,
+  below [static].
+- **Signs, each enough for "not working properly"** (one line in the log at once, then no more looking; the
+  poll ends when the message was read):
+  - `/` read-only in `/proc/self/mounts`. The device is taken from that line, so the eMMC, DLZDATA (which
+    is read-only most of the time) and sticks never count.
+  - The kernel log (this start's from its beginning): `I/O error, dev <disk>` (not for DISCARD),
+    `<disk>: recovery failed!`, `EXT4-fs error (device <partition>)`: one is enough, the kernel has
+    given up on it by then. `sunxi-mmc <the slot's controller>: data error`: 3 within 10 min, because
+    these can pass on a retry. Good cards had none in the kept logs and the failing dev card 4 within a
+    second, all recovered, in the start before it gave up [device]. Only lines from the kernel itself.
+  - A hanging write, which logs nothing: `dlzmod-clock` writes `<pid> <seconds since power-on>` to
+    `/run/dlzmod-clock` after each of its saves (one a minute; also after one that failed: the card
+    answered). Older than 120 s, with that process still there: a save has hung for a minute. No probe
+    write of its own. So the message comes 1 to 2 min after the writes stop.
+- **After a start that follows errors**, until it was read (`/run/dlzmod-card-told`): the initramfs checks
+  the system partition before every start (`fsck -a`), and after an ext4 error that check repairs it and
+  sets the error count back to 0, so `/sys/fs/ext4/<partition>/errors_count` (in this kernel [static:
+  System.map]) mostly reads 0 again [PC: the initramfs's own e2fsck under qemu]. What stays is that check's
+  log in RAM, `/run/initramfs/fsck.log`: "contains a file system with errors". Both are looked at. A
+  power cut gives only "recovering journal" there and is not told.
+- **Without the others**: server.js gone changes nothing: app.js keeps drawing and gets touches from
+  glesgui directly (its "Connecting..." block is a page element glesgui never draws) [static]. app.js gone:
+  no message, and systemd's restart has to read node from the card. glesgui or Weston gone: nothing can
+  draw. A start that hangs before the GUI (~30 s): no message, the next start tells it if ext4 could still
+  write the error down.
+- **Not covered**: errors that ext4 could not write to the card and that are gone at the next start; plain
+  read errors are told when they happen, not after a start (ext4 does not count them). Linux may drop
+  program pages that were not used for long and read them back from the card: the poll keeps its own in
+  use, the popup's first drawing could still wait on such a page [guess; memory would have to be short].
+- **The popup** is Mackie's own message. It waits until no other popup is open (looked at every 5 s), so it
+  does not come up under a finger that answers a question, nor under a progress popup's spinner, which draws
+  over it; behind a progress popup it waits as long as that takes. A page switch leaves it
+  (`autoCloseModal: false`), but Home closes every popup: closed without its own button, it comes again
+  within 5 s [sandbox]. A popup that opens on top takes the message's drawing with it when it closes, while
+  the message stays open and blocks the taps: the poll draws it again, so for up to 5 s it is there unseen,
+  and a tap on its button then does not count [sandbox]. If both messages wait, only the one about now is shown. Asleep, it is there after the wake.
+- **Cost** [guess, not measured on the mixer]: no process of its own; ~5 small reads every 5 s, the whole
+  kernel log once at the first look (894 lines in 60-116 ms with the mixer's node under qemu, less on the
+  mixer); some tens of KB.
+- Tested: unit tests (`tests/failing-card.js` in the app mod), `tests/clock.sh`; on the PC a small ext4 disk
+  made to fail for real, with the real `dlzmod-clock` and e2fsck, what the kernel then left read by this
+  code: told are errors on every write, writes that hang (after 2 min), a damaged folder and the start
+  after it; not told a good disk, a power cut and a hang that passed. On the mixer: not yet.
 
 ## Time zone (#9)
 
@@ -948,7 +1032,7 @@ backend facts: [components/node-backend.md](components/node-backend.md), "Refuse
 - **Who**: the status for anyone who asks (the answer to the one who asked); a change from the mixer's own screen and from paired
   devices (`dlzmodPaired`), not from an unpaired browser (pairing off) [static; unit tests].
 - **The card**: the zone and its offset (node's ICU, `DLZMOD_tzInfo`; the time there is on the clock
-  card), every 3 s while shown; Change... opens a list (`DLZMOD_zonePicker`) the way Windows lists zones: 42 rows
+  card), every 3 s while shown; Time Zone... opens a list (`DLZMOD_zonePicker`) the way Windows lists zones: 42 rows
   (`DLZMOD_zoneList`), one per set of clock rules, sorted by winter offset ("UTC+01:00 Amsterdam,
   Berlin, Paris, Rome, Madrid"), 14 per page reading down two columns, opened on the zone set; a row
   sets it at once. Not a bare offset ("GMT+1"): that would not follow summer time. A browser shows
@@ -1040,7 +1124,7 @@ backend facts: [components/node-backend.md](components/node-backend.md), "Refuse
   maximum (a loop or cross-link) is cut there, both logged; a folder whose start cluster is out of
   range is left out. FAT12, a broken boot sector or a read error (exit 2, logged) fall back to
   `find` in what is left of the 10 s limit; a raw read over the limit gives no answer and no `find`
-  after it. (`dlzmod-update` mounts DLZDATA as `vfat` only: an exFAT DLZDATA is not mounted, #16.)
+  after it. (`dlzmod-update` mounts an exFAT DLZDATA too, since v0.9.1, but leaves this step out there.)
   On the PC [WSL, FAT32 with 512-byte clusters, loop mount, cold cache]: 0 / 5,000 / 20,000 files
   in one folder ~55 / 54 / 69 ms raw against 45 ms / 6.9 s / 111 s with `find`; the raw times equal
   the kernel's for 301 files (long names, a deleted file, nested folders, 1980 to 2033) [static;
@@ -1049,7 +1133,7 @@ backend facts: [components/node-backend.md](components/node-backend.md), "Refuse
   1,110 ms with 3,000 more in the recordings folder; after a recording and a switch-off within the
   minute, the floor moved the clock 44 s forward, past the new recording.
 - **The card**: the date and time in the zone, where they came from (yellow without a source), and
-  in a browser the computer's own; Set... (`DLZMOD_clockPicker`: day, month, year, hour, minute with
+  in a browser the computer's own; Set Clock... (`DLZMOD_clockPicker`: day, month, year, hour, minute with
   arrows that repeat while held, as Mackie's unused `PageTime`) and, in a browser, Use This
   Computer's Time; both off with internet [sandbox].
 
@@ -1081,14 +1165,15 @@ backend facts: [components/node-backend.md](components/node-backend.md), "Refuse
 - **SSH**: on = `chpasswd` (password on stdin, 8 to 64 characters) + `ssh-keygen -A` (up to 180 s:
   RSA on the A40i) + `systemctl enable --now ssh`; off = `disable --now`. The drop-in also throttles logins
   (`MaxAuthTries=3`, which counts every key an SSH agent offers, `LoginGraceTime=20`,
-  `MaxStartups=3:50:10`). The SSH card warns that it
-  gives root over the network, for trusted networks only, and not to run `apt upgrade` (#54).
-  While an on/off runs, the card says "Setting up…" or "Switching off…" in yellow and its controls
+  `MaxStartups=3:50:10`). The question before it goes on (`DLZMOD_confirmSsh`)
+  warns that the password gives full control, for trusted networks only, and not to update Linux (#54); the
+  card itself ("Remote Login (SSH)") has no warning.
+  While an on/off runs, the card says "Turning on…" or "Turning off…" in yellow and its controls
   wait, also once the spinner popup is tapped away (#67): from the tap on (the screen marks its own
   change until the outcome or the popup's time-out), and from the server's status (`sshBusy`,
   `on`/`off`) after a reload. [device: on and off, popup tapped away, at once]
   Other devices' SSH card says "Only on the mixer's own screen", as Wi-Fi's does.
-  **Off again after every restart** unless "Keep on after a restart": `ssh.service.d/dlzmod.conf`
+  **Off again after every restart** unless "Keep On After a Restart": `ssh.service.d/dlzmod.conf`
   lets sshd start only while `/run/dlzmod-ssh-on` (written when SSH is turned on, gone after a
   restart) or `/var/lib/dlzmod-ssh/keep-on` exists. Neither marker is a hub key; off drops both
   before `systemctl`, so even a failed stop is off at the next start. `ssh.socket` is masked (its
@@ -1097,7 +1182,7 @@ backend facts: [components/node-backend.md](components/node-backend.md), "Refuse
   Accepted: open sessions survive "off" (stock `KillMode=process`); the root password stays valid
   after SSH is off (console);  after the update that
   brings a changed drop-in, systemd uses the new one only from the next start (no `daemon-reload`).
-- **Mixer Name** (#17, a row on the Wi-Fi card: name + `.local`, "Change..." opens Mackie's keyboard):
+- **Mixer Name** (#17, a row on the Wi-Fi card: name + `.local`, "Rename..." opens Mackie's keyboard):
   `DLZMOD_NET {op: "hostname", name}`, only from the screen, one change at a time. The server turns the
   text into a hostname label (lower case, spaces and `_` to `-`, other characters dropped, 1 to 63
   characters, no hyphen at either end; `localhost` and any name `/etc/hosts` already has refused;
@@ -1216,7 +1301,8 @@ screen, Forget and Off locking the browser out; the screen, faders and audio unc
   faderlink over socket.io on port 80). Nothing changes for them.
 - **Off by default** (a fresh card has no state file): another device gets a page saying where to turn
   it on, socket.io refuses its handshake (`allowRequest`).
-- **On** (Settings → DLZ Creator Modded → Remote, asks first; only from the screen): the panel
+- **On** (Settings → DLZ Creator Modded → Remote, asks first, with the whole warning: the panel has none;
+  only from the screen): the panel
   shows the address(es) to open and a 6-digit PIN, hidden as dots until "Show PIN" (30 s; the screen
   is often on camera). A browser without a pairing gets the mod's PIN page;
   the right PIN sets a random 32-byte token as cookie `dlzmod_pair` (`HttpOnly`, `SameSite=Strict`,
@@ -1236,6 +1322,11 @@ screen, Forget and Off locking the browser out; the screen, faders and audio unc
   `Origin` (a web page elsewhere cannot drive the mixer). The connection is checked once more when it
   opens and stamped `dlzmodPaired`: deleting and renaming come back (#48), the Network panel's changes
   do not.
+- **The sixth digit sends the PIN** (`DLZMOD_pinAutoSend`, a script in the PIN page) [static, tried in
+  Edge]: typed, pasted or filled in by the browser. The same PIN is sent only once: Enter out of
+  habit would try a random PIN again that the first send has just used up, and say "Wrong PIN" on a
+  device that is paired. Without scripts the Pair button and Enter work as before. The own PIN's pad on
+  the mixer keeps its check mark: there the PIN is chosen, not checked.
 - **Only by the mixer's own name**: other devices get in only by an IP address, a `.local` name or
   `localhost` as `Host` (`DLZMOD_hostOk`), else 421 "Open the mixer by its IP address or its .local
   name". Without it a web page could point a name of its own at the mixer (DNS rebinding): `Host`
@@ -1277,6 +1368,67 @@ screen, Forget and Off locking the browser out; the screen, faders and audio unc
   only in `HWREC`, `PADPRSD` and `ALT`), so a paired browser still controls a mixer locked on its
   screen, as stock's open web UI did [static].
 
+## Control with OSC (#62)
+
+Apps such as TouchOSC, QLab and Companion control the mixer over UDP. Off by default: no socket, no
+timer. Tried in the PC sandbox on both models with a small OSC client; not on a mixer yet, nor with a real app.
+
+- **Where**: `dlzmod-server-oscnet.js` (packets, socket, devices, limits, state),
+  `dlzmod-server-osc.js` (addresses, rules, what goes back), `dlzmod-osc.js` (the page). Inside server.js:
+  started where stock starts port 89 (`DLZMOD_oscStart`), changes through `la()` with a connection of its own that is
+  not local (`dlzmodOsc`: no reset of the sleep timer), what changed from `DLZMOD_ctlLeds`, which sees every
+  key the hub sends out, whoever changed it.
+- **Addresses**: the README's table. A channel is the first number printed on it. XS: 1 `i.0`, 2 `i.1`,
+  3 `p.0`, 5 `p.1`, 9 `v.0`, 11 `v.1`; full-size: 1-4 `i.0`-`i.3`, 5 `p.0`, 7 `p.1`, 9 `p.2`; `/pads` is `s`, `/main` is `m`,
+  `/phones/N` is `a.N-1` (2 on the XS, 4 on the full-size). Levels are the fader's position (0.715 is 0 dB):
+  Mackie's own `VtoMix` one way, halving over it the other way. Outside 0 to 1 is dropped, not
+  clamped (an app counting to 100 would be at +10 dB from its first step). First argument only, types
+  `i f d T F`; an address alone asks for its value. No wildcards; bundles one level deep, their time ignored.
+- **Devices**: only addresses allowed on the mixer's own screen (at most 5). An unknown sender does nothing and gets
+  nothing; the newest 2 show on the page for 10 minutes. Answers go to the port a device last sent
+  from, or to a fixed one (Answer Port..., for apps that listen on another port than they send from [guess: TouchOSC]).
+- **Rules**: a mute only when it differs, since `la()` flips a mic's or player's mute at every message, and once more
+  when it still differs (a snapshot changes a mute without counting the press); a mute held by a pad (`.lock`) is left alone.
+  Under the System Lock the pads and `/pads/stop` do nothing, the rest works, as in a paired browser. A pad is let go after 30 s without
+  its release, and when its device is removed or the socket closes (off, a flood, errors, another port). Stock drops a release under the lock:
+  then it is tried every second until the lock is off, also with OSC closed (the one timer it can leave behind,
+  gone with the last pad); one that fails, after 30 s. Stock takes a release for the bank on the screen, so a pad let go after a bank
+  change stays as it is, as with the pad buttons [static]. `/record` 1 goes
+  through the mod's check for a card, as the REC button.
+  `/pads/stop` is stock's `STOP_ACTIVE_PADS`, which unpatched also unmutes the channels muted by hand, mics too
+  [device]; `patch.py` ("pads: stopping all keeps the channels muted by hand") keeps those muted [static:
+  `tests/pads-stop-check.js`]. A latched mute pad that the stop lets go stays lit, so `/pad/N` still says 1 [static].
+- **Rates**: a level goes in at most every 25 ms and out at most every 50 ms, the latest value only. The
+  other devices follow while one moves a fader; a device does not get the old value while its own is on its way in. A
+  device does not get its own value back, and a value it sends back within 0.5 s of getting it does not move
+  the fader. Everything goes to a device at its first packet, from a new port, after a minute's silence and on `/refresh`
+  (once a second at most).
+- **Recording**: at least 1 s between two changes, whoever made the last one; what comes earlier waits, the latest
+  wish only. Stock's stop sets `recState` READY and clears `recFile` 50 ms later, so a start in between could record without a
+  name [static]. While a start is on its way the state still says READY: a stop waits until it is through. A stop that waits
+  is carried out also when OSC closes, a start is not. Starts: 30 at once, then one every 2 minutes; a refused one (each is a
+  log line, `DLZMOD_recRefused`, and a message on the screen) counts for 6, so 5 tries, then one every 12 minutes: a few hundred log
+  lines a day at most under a flood. A card or stick put in, taken out or chosen fills it up again. Over it the app gets
+  the real state; the mixer's own button always works.
+- **Limits**: packets of 1,536 bytes and 64 messages, 1,500 packets a second for all senders together: over it the socket
+  closes for 10 s, one log line in 10 minutes. A device: 1,000 messages a second. What is no level (mute, solo, a pad's press,
+  `/pads/stop`) and changes something: 40 at once and 20 a second per device, 80 and 40 for all; the full-size's mutes and solos
+  are 17, so a scene fits twice. What is over is dropped, and that device gets everything again a second later. Never dropped
+  for a limit: a pad's release and a stop of the recording; over the message limit a bundle is not opened (64 messages in each
+  packet are too many to read), so the device's pads are let go then, and only a stop inside such a bundle is lost. A flood that closes the
+  socket loses what comes in those 10 s. Five errors in a minute
+  switch it off until it is turned off and on or the mixer starts; the page says why.
+- **On the card**: `/var/lib/dlzmod-osc/state.json` (folder 700, file 600, durable write): on, the port, the allowed
+  devices. Missing or damaged = off. Off, Remove and Allow follow the pairing's rule (what opens up only once
+  saved). Off keeps the devices. Factory Reset, a settings file, an update and Go Back leave it as it is, as they do the pairing; no hub
+  key and no log line holds an address.
+- **Accepted**: UDP has no login, so someone on the same network can forge an allowed address (the page says so); anyone
+  there can keep OSC paused with a flood. A level that keeps swinging goes in 40 times a second without end; stock has no limit
+  there for a paired browser either. The faders have no motors ([faderlink.md](components/faderlink.md)), but faderlink passes the
+  mics', players', pads' and main level on to the GD32 (115200 baud): all nine of the full-size at once come near what that line takes [guess].
+  Stock saves the state every 3 s while mutes, solos, headphone levels or the XS's 9/10 and 11/12 levels keep changing; the
+  other channels', the pads' and the main level do not make it save [static]. A device that gets another address from the router must be allowed again.
+
 ## Recordings to a computer (#26)
 
 A paired computer downloads recordings from the Media page, read only [device: the button only in
@@ -1291,11 +1443,11 @@ recording starts, the 503 while `wavfinalizer` runs, linked folders and files, t
   (`DLZ_Creator_Recordings` / `DLZ_Creator_XS_Recordings` on the SD card or USB stick), greyed
   elsewhere like Rename and Delete; the path label is 424 instead of 520 wide there, so a long path is
   shortened before it reaches the button.
-- **What**: nothing (or a folder) selected asks "Download all N recordings (size)?"; a selected
-  recording asks "This one" (green) or "All N" (Mackie's blue): Mackie's list cannot be unselected,
+- **What**: nothing (or a folder) selected asks "Download These Recordings?" (all N, with the size); a selected
+  recording asks "This One" (green) or "All N" (Mackie's blue): Mackie's list cannot be unselected,
   so all stays one tap away (only one recording there: it downloads at once). A selected piece of a
-  split recording (#22, `_1.wav` .. `_N.wav`, from the list's `joined`) asks "This piece", "As one
-  file" (the mod's yellow, a link to `/dlzmod-rec/<medium>/<folder>/<stem>/joined`, saved as
+  split recording (#22, `_1.wav` .. `_N.wav`, from the list's `joined`) asks "This Piece", "As One
+  File" (the mod's yellow, a link to `/dlzmod-rec/<medium>/<folder>/<stem>/joined`, saved as
   `<stem>.wav`) or "All N" on a wider popup (960); the pieces stay listed and downloadable as before
   ([components/node-backend.md](components/node-backend.md), "Split recordings as one file"). Each file goes to the
   browser's downloads, 400 ms apart. Not one after
@@ -1416,6 +1568,27 @@ power cuts); the mixer still to come]:
   question leaves the files without it: the start asks. A question that cannot be saved: logged, the
   answer says the start asks [static; unit tests].
 
+## Size and date in the Media list (#374)
+
+Each row of the Media page's list shows its size and date right of the name, on the screen and in a
+browser, the same code for both models [static: unit tests, the patched listing run on a PC].
+
+- **Where from**: stock's `MEDIA_DIR` looks at every file but answers with names only. The patch keeps
+  the sizes (a folder's is the sum of what stock's own walk through it finds) and adds `dlzmodInfo`,
+  `{name: [bytes, date text]}`, to the answer: no extra reads from the card. The names stay as they
+  are, so stock's other users of the answer (the pads) see no change.
+- **The date** is the file's last change, so the end of a recording: `14 Dec 07:13`, for another year
+  `14 Dec 2026`, in the mixer's zone. On FAT with today's offset, which gives the written time back
+  ("Time zone" above: the kernel converts every FAT time with it); on exFAT and NTFS with the date's own.
+  No date from before the mod's first release (`DLZMOD_mediaSince`, 15 Oct 2026): a clock that was never
+  set runs on from the factory's day (2023-11-16 on our XS, [system.md](system.md), "Clock"), so such a
+  date can look real and be wrong. Files with a right date from before it show their size only. Not
+  caught: a mixer that left the factory after that day and whose clock was never set [guess]; and a clock
+  that was set once but runs behind, as it goes on from the time saved at the last power-off when there
+  is no internet or paired device ("Clock" above): the list shows the date the file got. The date in a
+  name (`DLZMOD_recStamp`) is stricter, as it is only written while the clock is known to be right.
+- **The name** is shortened to what fits left of the size (`DLZMOD_mediaName`), at most stock's 48 characters.
+
 ## Settings download and load (#384)
 
 Download Settings and Load Settings, in a browser on the Mod page (Backup and Logs card). Both models,
@@ -1484,6 +1657,121 @@ the same code; a file only loads on its own model. Code: `dlzmod-server-settings
 - **Not verified on a mixer** [guess]: that a pad plays its sound from `DLZ_Pad_Sounds` after the load, and
   how a live load sounds while audio is playing.
 
+## Settings and logs on the mixer itself (#390)
+
+Save Settings, Load Settings and Save Logs on the Mod tab's Backup and Logs card, on the mixer's own
+screen only: a paired browser has the download and the load. Both models, the same code. Code:
+`dlzmod-server-mediafiles.js`, `dlzmod-server-savelogs.js`, `dlzmod-mediafiles.js` (app). Tests:
+`tests/mediafiles.js` in both mods, `tests/savelogs.js`. No file of its own on the card's system.
+
+- **Command** `DLZMOD_FILES {op: list | save | pick | logs}` (`DLZMOD_SCREEN_ONLY`); answers
+  `DLZMOD_FILES_LIST` and `DLZMOD_FILES_RESULT`. Refused while recording and while an update, an upload or a
+  load holds the one write (`DLZMOD_updateWrite`), which each of the three holds too. [static]
+- **Save Settings** writes the tar of `GET /dlzmod-settings.tar` (the same functions send both, so the same
+  things stay out) to `dlzmod-settings/dlzmod-settings-<xs|full>-<date>-<time>.tar` on the medium the owner
+  picks; a name that is taken gets `-2`, `-3`. Free space by `df` first, then `.dlzmod-save.part`, sync, read
+  back by `DLZMOD_settingsScan`, rename, sync again under the new name, sync of the folder. A failure removes
+  the file. A power cut or a pulled stick leaves the hidden temp file, which the next save removes, or, in the
+  moment after the rename, a file that may be short on FAT: Load's checks refuse that one. [static]
+- **Read-only again**: a stick at once, so the answer can say it may come out, unless something else made a
+  medium writable meanwhile ("Leave the USB drive in for now"); the card, and a stick then, 10 s later as always
+  (`DLZMOD_roLater`). [static]
+- **Load Settings** lists `dlzmod-settings-*.tar` from the folder `dlzmod-settings` and the top folder of both
+  media, newest first by the time in the name (60 at most). The picked file is copied to
+  `DLZDATA/dlzmod-settings/settings.tar` by the upload's own function (`DLZMOD_settingsStore`), and from there
+  all is as after an upload (#384): the checks, the question, the load. So only that copy is ever removed or
+  replaced, and a stick pulled after the question does not matter. [static]
+- **A medium that hangs**: 60 s without progress (300 s while the logs are collected) and the screen gets a
+  message; the write stays held until the stuck call ends, so no second writer comes next to it, and the
+  other medium goes read-only as always (a load's copy on the card is closed and removed at once). A look for
+  files gives up after 10 s and is not started twice. Large files are synced every 8 MB, so a slow medium does
+  not look like one that hangs. [static; a real hang is a [guess]]
+- **Only a medium the mixer supports** (`sd` / `usb` is 1, as the screen's rows): stock also mounts a stick in
+  another format, such as ext4, which is never made writable here. After the temp file is opened the mount
+  table is read once more: the mount point of a stick just pulled is a plain folder in RAM. [static]
+- **Save Logs** goes to the stick when one is in, else the card: `dlzmod-logs/dlzmod-logs-<model>-<date>-<time>.txt`
+  with the syslog of the last starts (`dlzmod-bootlog` with its folder set to `/run/dlzmod-savelogs`, removed
+  afterwards), the kernel's messages, `dlzmod-diagsnap` (already in the first with Diagnostic Logging on) and the
+  last 1 MB of each of the card's own logs. When the last start is further back than `dlzmod-bootlog` reads
+  (4 MB, 8 MB with Diagnostic Logging on: days without a restart) the last 4 MB of the syslog go in instead. `DLZMOD_logsMask` takes out what follows a password, key, token or
+  the lock's name; network names and addresses stay. Old files are not removed. [static]
+
+## After a crash (#6)
+
+Stock gives up on a program after 5 starts in 10 s; the screen then keeps the logo, or the mixer its
+silence, until the next power-on ([architecture.md](architecture.md), "Processes"). The mod:
+
+- **A growing pause** (`dlzmod-restart-pace`, `ExecStartPre` with its failure ignored, in the drop-ins of
+  glesgui, evolve-node, evolve-app, weston-mackie and dspserver; for faderlink in `dlzmod-faderlink`, as its
+  drop-in is pinned to its text, `FADERLINK_CONF`): a service that ran under 30 s counts as a short run;
+  the first two restarts go at once as on stock, then 5, 15 and 45 s, 45 s from then on. A run of 30 s or more
+  starts the count again. systemd 249 has no growing pause (`RestartSteps=` is 254). State in
+  `/run/dlzmod-restart-<unit>`; a power-on's first start only writes it.
+- **Off after 10 short runs in a row** (~5 min), as stock after its 5: every start of dspserver sets the audio
+  chips up again and writes 48 V again [static], with pops [guess] and every start of glesgui stops dspserver until it
+  draws ([components/glesgui.md](components/glesgui.md)), so an endless loop would harm the sound for hours.
+- **systemd's own limit stays** (5 starts in 10 s): the pauses keep a loop under it, and where they are
+  missing (the script not there yet after a power cut in an update, its state not writable) a loop ends as
+  on stock.
+- **A restart that was asked for** (`systemctl restart`, as `RESTART_GUI` at a new language) goes at once
+  and starts the count again: systemd's `NRestarts` is then 0.
+- **Weston started anew before the graphics memory runs out** (`new_weston`): each glesgui that ends leaves up to
+  15 MB of the 128 MB behind [device, XS: [components/glesgui.md](components/glesgui.md), "Weston"]. Before each
+  start of glesgui but a power-on's first, crash or asked for, however far apart: with over 40 MB in use
+  (`dma_buf/bufinfo`, read while no glesgui runs), so at every 3rd or 4th end on an XS, the script runs `systemctl
+  restart weston-mackie` (up to 15 s), waits up to 10 s for a listening X display (`/proc/net/unix`) and starts
+  glesgui, with or without it. bufinfo not readable: at every 2nd end since Weston's start. A new Weston
+  frees the memory: 48 MB before, 1.2 MB after [device, XS]; the log names both.
+  - 40 MB: above what one glesgui holds, also with twice the XS's pixels, with room for two more of those. The
+    full-size's use is not known [guess]
+  - systemd 249 leaves glesgui alone while it is still in `ExecStartPre`, though it `Requires=` Weston: its
+    script runs on, its `NRestarts` stays, so the pauses and the end after 10 stay [static: the dump's systemd].
+    Weston's own `NRestarts` goes to 0 and its count starts again; killing Weston would count as its crash
+  - Never a Weston that has run under 30 s: it would hide Weston's own crashes from Weston's count
+  - All waits together: 79 s at most, under the 90 s start timeout
+- **dspserver woken** (`killall -CONT`) before glesgui or Weston starts again: a glesgui that died
+  between its stop and its first pictures left dspserver stopped [static].
+- **Told on the screen** (`dlzmod-crashed.js`, app mod; no server part, no patch anchor): a popup that names the
+  part that crashed, with **Save Logs...** (the Mod tab's question, `DLZMOD_askSaveLogs`) and **OK**. Only the
+  mixer's own screen: its app reads the files below itself, a browser has no `fs`.
+  - From `dlzmod-restart-pace`: `<service> <seconds since power-on>` as one more line in `/run/dlzmod-crashes` for
+    each start after a crash, once its pause is over. Only with a `NRestarts` above 0: what starts again along
+    with a crashed service (dspserver after faderlink, glesgui after Weston, Weston for glesgui) has 0 and is not
+    noted, nor is a restart that was asked for or a service left off [static: the dump's systemd]
+  - The app watches `/run` (`fs.watch`, no polling) and looks once at its own start, which tells its own crash.
+    What was told, and the popup not answered yet, is in `/run/dlzmod-crash-told`, written before the message
+  - It waits 5 s after the last crash, 15 s after one of dspserver or faderlink (until the audio chips are set up
+    [guess]), and until it can be seen: glesgui connected, no other popup, no full-screen page, awake, no warning about
+    the SD card waiting (a look every 2 s meanwhile). Older than 10 min: not told any more
+  - The popup is kept as the failing card's (`DLZMOD_popupKeep`, "A failing card" above): drawn again after one on
+    top closed, and again after Home or a new start of the app, until a button was pressed (a look every 5 s)
+  - While a recording runs, is paused or being saved (`recState` 1, 2, 3), and on a locked mixer (Save Logs would
+    be a way around the lock): the text in the header's message line (`showToast`, red, 8 s a line; the message bar
+    while the header is hidden), and the popup afterwards, however late. A look every 5 s and not only the
+    `recState` hook: after a crash of server.js Mackie's app takes the new state without calling hooks [static]
+  - More crashes meanwhile, or while the popup is open: one popup, about the most important part
+  - Several at once: one message, for the sound before the knobs or faders, the screen, the software. The same part at
+    most once a minute. 3 crashes of one service within 10 min: "keeps stopping" and to save the logs, then
+    nothing about that part for 10 min
+  - "No sound? Turn the mixer off and on." after dspserver and faderlink ("Not solved" below). Red after those and
+    when it keeps stopping, else yellow
+  - Left off after 10 short runs: no message of its own; the one before said that it keeps stopping
+- **Seen afterwards**: a log line per restart (`dlzmod-restart-pace: glesgui stopped after 4 s ...`), in
+  Save Logs and the boot log copy; the count in the start's report (`restarts`).
+- **Bluetooth** stays on after a crash of server.js (`DLZMOD_btAtStart`,
+  [components/node-backend.md](components/node-backend.md), "Boot mute") [device, XS: the setting, and the
+  channels' mutes].
+- **Not solved**: a restarted dspserver can stay silent with moving meters until a reboot (#257,
+  [components/dspserver.md](components/dspserver.md)). A crash of faderlink restarts dspserver too
+  (`Requires=`, which no drop-in can take away), so it can end the same way.
+- The same for both models. Comes with a drop-in update (paths every updater since v0.8.0 takes) and works from
+  the start after the one that installs it; Go Back restores the old drop-ins and removes the script.
+- Tests: `tests/restart-pace.sh`, `tests/crash-restart.sh` (the dump's systemd 249) [static]; the message:
+  `tests/crashed.js` in the app mod, the sandbox, and Mackie's app under node on the PC; not yet on a mixer. On a card image
+  v0.9.1's updater placed all of it and Go Back took it away again. On the mixer (XS) [device]: glesgui killed 7
+  times, ~10-20 s apart, came back each time (within ~5 s, the 7th ~9 s), with a new Weston at the 3rd and 6th;
+  dspserver ran on. Not tried there: a crash of server.js during a recording.
+
 ## State save, one at a time (#355)
 
 Stock's save of `srv_data.json` (every 3 s when dirty) can overlap itself and crash `evolve-node`
@@ -1507,8 +1795,8 @@ dead code. Same file, same JSON formatting, same `mv` and `sync -d`; both models
 For an owner with a fault (no sound after a start, dropouts) to send us everything one card can
 say. Off by default; both models, the same code (tested on an XS; the full-size: #303).
 
-- **The switch**: Mod tab, "Diagnostics: Off/On" on the mixer's own screen only. A popup says what
-  it logs, where the logs go and that it costs some processing power, then Turn on / Turn off.
+- **The switch**: Mod tab, "Diagnostic Logging: Off/On" on the mixer's own screen only. A popup says what
+  it is for and that it uses some processing power (on: how to get the logs), then Turn On / Turn Off.
   It goes through `DLZMOD_NET` (op `diag`: changes only from the mixer's own screen, one at a time;
   the network status carries `diag`). On writes the marker `/var/lib/dlzmod/diag-on` durably
   (`DLZMOD_writeDurable`, and `/var/lib` flushed when it makes `/var/lib/dlzmod`) and starts the pin

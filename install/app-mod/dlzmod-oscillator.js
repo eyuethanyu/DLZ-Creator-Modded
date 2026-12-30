@@ -9,7 +9,7 @@ function DLZMOD_toneDefaults() {
 // advertisement on each visit and a reply from the hub before Start becomes available.
 const DLZMOD_TONE_WAVES = ["sine", "pink", "white"];
 function DLZMOD_toneVu(data, now = DLZMOD_frameNow()) {
-  const pg = typeof app !== "undefined" && app && DLZMOD_page(), p = pg && pg.osc;
+  const pg = typeof app !== "undefined" && app && DLZMOD_page(), p = pg && pg.oscillator;
   if (!data || !DLZMOD_toneHere(p)) return;
   let mask = 0;
   for (let i = 0; i < DLZMOD_TONE_WAVES.length; i++) {
@@ -119,7 +119,7 @@ function DLZMOD_toneLeave(p) {
 
 // Losing the socket or entering sleep cancels this session. A new one always starts at silence.
 function DLZMOD_toneReconnect() {
-  const pg = DLZMOD_page(), p = pg && pg.osc;
+  const pg = DLZMOD_page(), p = pg && pg.oscillator;
   if (!p) return;
   DLZMOD_toneLeave(p);
   DLZMOD_toneEnter(p);
@@ -186,7 +186,7 @@ function DLZMOD_toneLease(p, s) {
 }
 
 function DLZMOD_toneStatus(reply) {
-  const pg = DLZMOD_page(), p = pg && pg.osc;
+  const pg = DLZMOD_page(), p = pg && pg.oscillator;
   if (!DLZMOD_toneHere(p)) return;
   const s = p.session;
   const available = !!reply && reply.available === true && typeof reply.running === "boolean";
@@ -230,9 +230,9 @@ function DLZMOD_tonePanel(parent, y, w) {
         onToggleON: () => DLZMOD_toneRoute(this, 1 << i), onToggleOFF: () => DLZMOD_toneRoute(this, 1 << i),
         getVal: () => !!(this.session && (this.session.outputs & (1 << i))),
       }));
-      this.play = new E1Button(this, {
+      this.play = DLZMOD_button(this, {
         anchors: [w - 234, 294], size: [210, 70], text: "Start", enabled: false, triggerOnUp: true,
-        textStyle: { font: Font.font(600, "20pt") }, onPress: () => DLZMOD_toneToggle(this),
+        onPress: () => DLZMOD_toneToggle(this),
         getState: function () {
           const s = this.parent.session;
           this.enabled = !!(s && (s.active || DLZMOD_toneReady(s) && s.outputs));

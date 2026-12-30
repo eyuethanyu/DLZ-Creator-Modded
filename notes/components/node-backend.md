@@ -36,7 +36,7 @@ All [static].
   `parted`/`mkfs.vfat`/`dd` (FORMAT_*), `ip addr show eth0` every 5 s → key `ip`.
 - Watches `/dev/disk/by-id` for media hot-plug; offers any `*.upd` found on media (a `find` for that
   ending; the version is read from the text after `evolveupdate`), and any chosen track ending in
-  `.upd` (`MEDIA_SWITCH_TRACK`) [static]. The mod turns both off (`ca()`, [../updates.md](../updates.md) "From a USB stick").
+  `.upd` (`MEDIA_SWITCH_TRACK`) [static]. The mod turns both off (`ca()`, [../updates.md](../updates.md) "From a USB drive").
 - Commands: `pa[cmd](args, id, msg, send)`; `send` answers that client only; a returned
   `{rootResponse}` goes to that client, `{broadcastResponse}` to all. `la()` logs every incoming
   command with its args through `g()`, which prints only at `VERBOSITY >= 2` (unset on the mixer,
@@ -214,11 +214,18 @@ All [static].
   unmutes. So inputs come up ~8 s after the UI: the "mic ~7 s late" seen on the device. Deliberate,
   probably against pops from codecs, preamps and the BT module [guess]. If `GUI_LOADED` never
   arrives, every strip stays muted until reboot [static]. A restart of evolve-node alone skips the
-  mute (marker still there).
+  mute (marker still there), but on stock Bluetooth goes off and stays off, and that is saved as the
+  setting: it is parked at every start of server.js and given back only where the marker is written
+  [static]. The mod keeps it as it was when the marker is there (`DLZMOD_btAtStart`). Such a restart
+  also resets what belongs to a running take (`recState`, `recFile`, `timerState`, the player), so a
+  recording ends there; whether dspserver closes its file then is open [guess: as at a stop].
 - **Pads**: `PADPRSD` is ignored while `lock` is set. Pad modes `E_PAD_MODE` SAMPLE/CONTROL/FX;
   control modes `E_PAD_CONTROL_MODE`: `censor mute locals intercom fade ducking` (with
   `ctrl.hold` = momentary vs. latching). A new pad action needs a case here plus the pad editor in
   app.js.
+- **Stop active pads** (`STOP_ACTIVE_PADS`, used by stock's setup wizard only): stock compares a string channel index
+  plus 1 with the hand-muted digits, so it unmutes channels muted by hand too [device]; the mod patches that. It also
+  leaves a latched mute pad's `.active` at 1 [static].
 - **Ducking**: the ducking pad sets `pad.ducking` and `autoDucking` (the graph key). The setting
   `settings.rec.autoDucking` sets both to its own value and keeps the ducking pad lit, so ducking can
   stay on without a pad. Stock never shows that setting: app.js has its text (`lang.AUTO_DUCKING`,

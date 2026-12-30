@@ -132,8 +132,8 @@ The card applies those in place at startup, without a rebuild from the eMMC.
    here: nothing applied (its signed `check-rootfs.sh` has run, as above), no try counted, no report
    (unless an earlier cut-off try was put back), the package stays, and `pending` tells the screen. A
    try that was cut off goes on without a new Install (its progress marker carries it).
-4. **Snapshot** of every file an update may change (once per package: a retry after a power cut
-   keeps the one from before the first try).
+4. **Snapshot** of every file an update may change, the 17 Ubuntu files of "System files" below included
+   (~8 MB more) (once per package: a retry after a power cut keeps the one from before the first try).
 5. **Stage and sandbox** (below): the package's own steps run on a copy, as an unused uid, and the updater
    compares the result with its allowlist before the card is touched. The patch anchors are checked
    there too (`patch.py --check`, never as root), and after the patches the four changed bundles
@@ -247,7 +247,7 @@ The card applies those in place at startup, without a rebuild from the eMMC.
   updater (a dev card going back) ignores `finished` and `laters`.
 
 Not covered by the drop-in (installer only): boot visuals, the installer itself, the card layout,
-the guards, the updater's own gates and allowlist, the trusted keys. Such a version is a **full
+the guards (but "Changing a guard" below), the updater's own gates and allowlist, the trusted keys. Such a version is a **full
 install**: `install/release/reinstall-below` holds the first version every card must have been
 installed with, and `mkpackage.sh` writes `REINSTALL_BELOW=<it>` and `REINSTALL=yes` into every
 package from then on. The updaters from before #63 know only `REINSTALL` and refuse it; this one
@@ -359,7 +359,7 @@ rehearsal: `tests/update.sh` case 3a]:
   only the spinner's rows redrawn, "installing update..." stayed and the other lines were gone;
   with a full frame each second, the rest came up to a second after the spinner's line].
   The job runs at `nice 10` and `oom_score_adj` 500, so with ~120 MB free the
-  OOM killer takes it before the install. After an install (`INSTALLED`), `finish` keeps it on
+  OOM killer takes it before the install. After an install (`INSTALLED`), `close_screen` keeps it on
   screen at least 9 s from its start (`SHOW_MIN`: ~1 s python start, ~8 s visible, so a fast install
   does not just flash it; waited after the report is written and DLZDATA released), then removes the
   screen's folder, which the screen takes as its cue (`--then-when-gone`): "✓ update vX.Y.Z installed",
@@ -484,7 +484,59 @@ touch the eMMC, GD32 or other hardware, reach the system's daemons, or leave any
   the card, the placing waits too. A placing that fails says so in the journal only (the boot
   report), not in a report on DLZDATA at every start. systemd read the units before the updater
   ran, so they apply from the start after [static, PC rehearsal: `tests/update.sh` cases 3c, 75].
-- **The new updater copy** must keep the installed one's `GUARDS` list exactly and contain its gates
+- **System files** (#411, from v0.10.0): the only files of Ubuntu's an update may replace, so newer SSH and
+  encryption packages (#54) come as a normal update. `SYSTEM_FILES` names 17 files by exact path:
+  `usr/bin/{openssl,scp,sftp,ssh,ssh-add,ssh-keygen,ssh-keyscan}`, `usr/sbin/sshd`,
+  `usr/lib/openssh/{sftp-server,ssh-pkcs11-helper,ssh-sk-helper}` and in `usr/lib/arm-linux-gnueabihf/`
+  `libcrypto.so.3`, `libssl.so.3`, `engines-3/{afalg,loader_attic,padlock}.so`, `ossl-modules/legacy.so`.
+  - **Why these**: of openssh-server, -client, -sftp-server, openssl and libssl3, the card's builds
+    (8.9p1-3ubuntu0.4, 3.0.2-0ubuntu1.12) and the newest of 2026-12-29 (0.18, 1.31) differ in these
+    files, `ssh-agent`, `ssh-keysign` and the docs only; no file is added and no other package needs to
+    be newer [static: dump and Ubuntu's packages compared]. `ssh-agent` (setgid) and `ssh-keysign`
+    (setuid) stay as they are: no update places such a file, and the mixer uses neither [guess].
+  - **Never**: `/etc/ssh`, host keys, `authorized_keys`, `/etc/ssl`, PAM, units, scripts. **dpkg's
+    records** neither: `dpkg -l` goes on naming the old versions. `var/lib/dpkg/status` covers every
+    package, and the updater reads evolve-node's version from it. What is really on the card is the
+    mod version's.
+  - **Replaced, never added or removed** (`system_ok`): a plain, non-empty file with the old one's mode,
+    where the card has a plain file and the snapshot holds it. By rename, so a running sshd or systemd
+    keeps the file it has open, and a power cut leaves the old file or the new one; every mix of the two
+    builds' `openssl`, `libssl` and `libcrypto` loads [PC test, qemu].
+  - **A list of its own, not `SNAP_GLOBS`**: a put-back removes what `SNAP_GLOBS` matches and the
+    snapshot lacks. v0.10.0's updater going back to v0.9.1's snapshot would have removed `libcrypto`.
+  - **The library check** (`LIB_CHECK`): systemd (PID 1) and udev load `libcrypto`, so with a bad one the
+    next start ends in the kernel and no updater puts anything back [static; PC test: the card's systemd
+    with a cut-off copy crashes]. So before anything is placed, in the sandbox as 65533, when
+    `openssl` or one of its two libraries differs: the new ones are really the ones loaded (the loader
+    passes over a library for another processor), systemd and udev start with them, the new openssl
+    verifies this very package and refuses another file. Otherwise the update is refused with nothing
+    placed. The same check runs on the card after placing, before the updater's own copy; a failure
+    puts everything back. Not checked: that sshd starts (SSH only, Go Back undoes it).
+  - **The put-back needs none of it**: its programs (bash, tar, cp, mv, cmp, stat, grep, sort, comm,
+    sync and the like) do not load `libcrypto`, directly or through another library [static: readelf]. What
+    does: `openssl`, `udevadm`, `kmod`, `sshd` and `wpa_supplicant`.
+  - **An older updater** has none of these files in the stage. So the rule for `apply-mod.sh` (#54):
+    replace such a file only when it is in the stage (`[ -f "$MNT/<file>" ]`), and never `ssh-agent` or
+    `ssh-keysign`. The update then installs without them and they come with the next one. The same for
+    a try that an older updater began and this one goes on with: its snapshot lacks them. A fresh
+    install has them all.
+  - [PC test: `tests/update-checks.sh`, the check with the card's programs and Ubuntu's real packages];
+    `tests/update.sh` cases 90-96 on an XS card image: all as meant. Not run yet: the mixer [guess].
+- **Changing a guard** (#411): `GUARDS_ALSO` is a second complete list (the same 8 files, same order)
+  that an updater takes wherever it takes `GUARDS`: on the card, in a package, as its next copy's
+  own; never a mix. It is empty, so today only `GUARDS` counts. To change a guard: release N ships
+  the old guards with the coming list in `GUARDS_ALSO` (every released updater takes that: its `GUARDS`
+  stays), release N+1 the new guards with the lists swapped (so its put-back and Go Back know the old
+  ones). The list comes only in the updater of a signed update. A card that skipped N refuses N+1
+  ("needs a full install"), so N must be out for long, or a card must be told to take N first.
+  **Before the list is ever filled**: the guards are placed one by one, so a power cut can leave old and
+  new ones next to each other, and `dlzmod-update.service` has `Requires=dlzmod-emmc-ro.service`: a mix in
+  which that unit fails keeps the updater from starting, so nothing puts it right and the eMMC lock is
+  gone. So every mix of the old and the new files must work, tried one by one, or only one guard changes
+  per update. The next copy's `GUARDS_ALSO` itself is not checked: it is the signer's
+  [static, PC test: the checks and lists, not a whole update].
+- **The new updater copy** must keep the installed one's `GUARDS` list exactly (or have its
+  `GUARDS_ALSO`) and contain its gates
   (signature check, the sandbox's uid, capability drop, user namespaces off, read-only remount, eMMC check, the refusal
   of rehearsal settings on the card, allowlist, key check). A text check: it catches a mistake, not a
   hostile signer. The strings are looked for outside the new copy's own gate block (that block lists
@@ -561,7 +613,8 @@ touch the eMMC, GD32 or other hardware, reach the system's daemons, or leave any
   (that update has no automatic way back; Go Back is offered from the start after it). Device review
   (2026-11-11, accepted): Go Back to a snapshot from an updater whose `SNAP_GLOBS` were narrower would
   delete the files only the wider list has (v0.1/v0.2 lacked the audio graphs; unreachable, below
-  v0.3.0 only a full install updates; widening `SNAP_GLOBS` later must check this); a cut between the
+  v0.3.0 only a full install updates; widening `SNAP_GLOBS` later must check this: why `SYSTEM_FILES` is
+  a list of its own); a cut between the
   renames of `previous.list` and `previous.tar` leaves a mismatched pair (an approved update then
   takes a new snapshot at that start); `restore` puts `boot/boot.scr` back with a plain rename,
   without `place_bootscr`'s kept copy: check before the first `BOOT_CMD` text ships.
@@ -596,9 +649,10 @@ touch the eMMC, GD32 or other hardware, reach the system's daemons, or leave any
   again (accepted: loading another snapshot, or the pad action, unmutes them).
   Accepted as it is: several headphones with Send to USB on (v0.6.0 gives each its own USB pair)
   are mixed onto USB 3/4 by an older version, as stock does, and its screen can switch them off.
-- **No full install before v1.0** (decided at v0.3.0, the last full install so far): the boot logic
+- **No full install, v1.0.0 included** (v0.3.0 was the last; how v1.0.0 comes as an update:
+  [v1.0.md](v1.0.md)): the boot logic
   of #56 and #19 comes as above, at the highest device-review tier; a bad card `boot.scr` costs a
-  reflash of the card, never the mixer, which starts stock without it. DLZDATA stays FAT32: exFAT (#22) would change
+  reflash of the card, never the mixer, which starts stock without it. DLZDATA stays FAT32: exFAT would change
   the card layout. The rest of the roadmap fits drop-ins (allowlist gaps in two steps; exFAT,
   watchdog, CPU governors and the USB mass-storage gadget are modules or built into the stock
   kernel, no `/boot` change) [static, kernel config of the dump; #56 "Technical notes"].
@@ -778,17 +832,17 @@ Install question on the mixer's screen, then one switch off and on: #65, #207)
 - **Who**: the mixer's own screen and paired devices (as the upload); others get a refusal. Install
   stays the mixer's own screen's.
 
-## From a USB stick (#220)
+## From a USB drive (#220)
 
 For a mixer without a network or a paired computer [static; unit tests, sandbox; not yet on the
 mixer]:
 
-- **Mod page** (the mixer's own screen only; a browser has Upload Update...): From USB Stick... next
+- **Mod page** (the mixer's own screen only; a browser has Upload Update...): From USB Drive... next
   to Check for Updates..., hidden while an update waits for Install. With a FAT32 or exFAT stick in (hub key
   `usb` 1) it sends `DLZMOD_RELEASE {op: "usb"}` and shows the spinner ("Copying the update from the
-  USB stick…"); the state is "copying", then "done" (the screen gets the Install question, #207) or
-  "error" with a popup. Without one (`usb` 0, or 2: another format) the button is greyed out; a grey line
-  under the buttons says what it needs (`DLZMOD_usbHint`): both files in a folder `dlzmod-update`, or
+  USB drive…"); the state is "copying", then "done" (the screen gets the Install question, #207) or
+  "error" with a popup. Without one (`usb` 0, or 2: another format) the button is greyed out; a line
+  under the buttons says what it needs (`DLZMOD_usbHint`): a USB drive with the update on it, or
   with an unreadable stick the two formats; nothing once a usable stick is in. It names no Wi-Fi stick: the XS's one USB port
   ([hardware.md](hardware.md)) is just a USB port, and a mixer on Ethernet needs no Wi-Fi stick.
   [device, 2026-11-02, dev-cffbde8: the copy from a FAT32 stick on the XS went in and the screen

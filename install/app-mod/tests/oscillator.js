@@ -23,7 +23,7 @@ function localPage(xs, fn) {
       const pg = pageSettings.dlzmod = settingsPage();
       pg.tabs[5].onToggleON();
       try {
-        fn(pg, pg.osc, panel, f);
+        fn(pg, pg.oscillator, panel, f);
       } finally {
         pg.onHide();
       }
@@ -39,7 +39,7 @@ test("oscillator: no tab, hardware binding or command from the browser, includin
   settings();
   withGlobals({ EXTERNAL: true }, () => {
     const pg = settingsPage();
-    assert.strictEqual(pg.osc, null);
+    assert.strictEqual(pg.oscillator, null);
     pg.setSub(6);
     assert.strictEqual(pg.sub, 0);
     assert.ok(!pg.tabs.some((t) => t.text === "Oscillator"));

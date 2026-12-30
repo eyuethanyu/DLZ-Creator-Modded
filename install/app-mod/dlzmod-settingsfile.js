@@ -13,8 +13,13 @@ function DLZMOD_settingsLeftOut(header) {
   } catch (e) {
     // a header that cannot be read still says that something is missing
   }
+  return "The settings are downloading, but not everything is in:\n" + DLZMOD_settingsLeftNames(l);
+}
+
+// what is not in a settings file (l: {n, names: the first few}) and what to do about it
+function DLZMOD_settingsLeftNames(l) {
   const names = Array.isArray(l.names) ? l.names : [];
-  return "The settings are downloading, but not everything is in:\n" + (names.length ? names.join("\n") : "some files") +
+  return (names.length ? names.join("\n") : "some files") +
     (l.n > names.length ? "\nand " + (l.n - names.length) + " more" : "") +
     "\nMissing, damaged, too big, or a name that is too long.\nKeep your own copy of these.";
 }
@@ -77,8 +82,9 @@ function DLZMOD_settingsSend(files) {
   const bad = DLZMOD_settingsCheck(files);
   if (bad) return showMessage(bad, { title: title });
   const f = files[0];
-  askConfirm("Send " + f.name + " (" + DLZMOD_size(f.size) + ") to the mixer?\n" +
-    "The mixer's screen then asks to load it.", { title: title }, () => {
+  askConfirm(f.name + " (" + DLZMOD_size(f.size) + ")\nThe mixer's screen then asks to load it.", {
+    title: "Send These Settings to the Mixer?", w: 640, buttons: [DLZMOD_popupButton("Send", "go"), DLZMOD_popupButton("Cancel")],
+  }, () => {
     if (s.busy) return;
     s.busy = true;
     showToast("Sending: " + f.name);
@@ -97,30 +103,30 @@ function DLZMOD_settingsBusy() {
   return true;
 }
 
-// the question about an uploaded file (the server's summary), short enough to be read
+// what the question says about an uploaded file (the server's summary), short enough to be read
 function DLZMOD_settingsQuestion(s) {
   const from = [s.mod, String(s.made || "").slice(0, 10)].filter(Boolean).join(", ");
-  return "Load these settings?" + (from ? "\n" + from : "") + "\nThe sound changes right away." +
+  return (from ? from + "\n" : "") + "They replace the mixer's settings.\nThe sound changes right away." +
     (s.phantom > 0 ? "\nPhantom power comes on: " + s.phantom + (s.phantom === 1 ? " input" : " inputs") : "");
 }
 
-// A settings file was uploaded and checked (dlzmod-server-settingsfile.js; sent to the mixer's own
-// screen only): Load or Cancel. A tap next to it does not close it (Mackie's default): the browser has
-// said to answer here, and the file waits for that. A newer file's question takes the place of an earlier
-// one: a tap goes to every popup under it, and would answer both
+// A settings file was uploaded, or picked on this screen, and checked (dlzmod-server-settingsfile.js; sent
+// to the mixer's own screen only): Load or Cancel. A tap next to it does not close it (Mackie's default):
+// the browser has said to answer here, and the file waits for that. A newer file's question takes the
+// place of an earlier one, and of Save Settings' and Save Logs': a tap goes to every popup under it, and
+// would answer both
 function DLZMOD_askSettings(s) {
   if (!s || !s.id) return;
+  DLZMOD_filesIdle();
   const cancel = function () {
     this.parent.destroy();
     $NET.cmd("DLZMOD_SETTINGS_LOAD", { id: s.id, load: false });
   };
-  (app.mWidgets || []).filter((w) => w.DLZMOD_settingsAsk).forEach((w) => w.destroy());
+  (app.mWidgets || []).filter((w) => w.DLZMOD_settingsAsk || w.DLZMOD_filesAsk).forEach((w) => w.destroy());
   askConfirm(DLZMOD_settingsQuestion(s), {
-    DLZMOD_settingsAsk: true, autoCloseModal: false, title: "Load Settings", font: Font.font(500, "17pt"), textDY: 32,
-    buttons: [
-      { text: "Load", textStyle: { font: Font.font(600, "16pt") }, textColors: [Color.main, Color.white], colors: [Color.confirm, Color.main] },
-      { text: "Cancel", textStyle: { font: Font.font(600, "16pt") }, onPress: cancel },
-    ],
+    DLZMOD_settingsAsk: true, autoCloseModal: false, title: "Load These Settings?", icon: $FA.exclamation, textColor: Color.red2,
+    font: Font.font(500, "17pt"), textDY: 32,
+    buttons: [DLZMOD_popupButton("Load", "delete"), DLZMOD_popupButton("Cancel", "", cancel)],
   }, () => {
     DLZMOD_settingsWait();
     $NET.cmd("DLZMOD_SETTINGS_LOAD", { id: s.id, load: true });
@@ -133,7 +139,7 @@ function DLZMOD_settingsWait() {
   const s = DLZMOD_settingsFile;
   DLZMOD_settingsWaited();
   s.lang = getSelectedLang();
-  s.popup = new PopupShowProgress(app, { autoCloseModal: false, title: "", icon: $FA.download, text: "Loading the settings.\nDo not switch the mixer off." });
+  s.popup = new PopupShowProgress(app, { autoCloseModal: false, title: "", icon: $FA.save, text: "Loading the settings.\nDo not switch the mixer off." });
   s.timer = setTimeout(() => DLZMOD_settingsResult({ ok: false, text: "No answer from the mixer.\nTry again." }), 600000);
 }
 
