@@ -1,4 +1,4 @@
-// The Mod page's panels (Screen, Meters, Colors, the Mod tab's Updates and Backup and Logs) and the
+// The Mod page's panels (Screen, Meters, Colors, the Mod tab's Updates and Settings and Logs) and the
 // row, switch and window helpers they share.
 
 // height of the Mod page's panels (see DLZMOD_settingsPage)
@@ -308,12 +308,12 @@ function DLZMOD_aboutUpdatesCard(about, cw) {
   });
 }
 
-// the Backup and Logs card (right)
+// the Settings and Logs card (right)
 function DLZMOD_aboutLogsCard(about, w, cw) {
   return new Widget(about, {
     anchors: [w - cw, 0], size: [cw, DLZMOD_panelH()], bgColor: Color.bgDark,
     paint: function (t) {
-      DLZMOD_paintPanel(this, t, "Backup and Logs", Color.white, Font.font(500, "20pt"));
+      DLZMOD_paintPanel(this, t, "Settings and Logs", Color.white, Font.font(500, "20pt"));
       const max = this.w - 48;
       // the installer's backup on the card
       const [bkText, bkColor] = DLZMOD_backupRow();
@@ -321,7 +321,7 @@ function DLZMOD_aboutLogsCard(about, w, cw) {
       if (DLZMOD_backupState().present) {
         t.drawText("Copy it to a computer and keep it private", 24, 134, DLZMOD_note({ max: max }));
       }
-      DLZMOD_paintRow(t, 24, 248, "Logs", "For a bug report", max);
+      DLZMOD_paintRow(t, 24, 248, "Logs", "For a bug report", (max - 12) / 2);
       // the credit, no explanation: smaller, as it would not fit otherwise
       t.drawText("Unofficial mod · github.com/Oulsen/DLZ-Creator-Modded", this.w / 2 | 0, this.h - 24,
         DLZMOD_note({ align: "center", max: max }));
@@ -399,6 +399,11 @@ function DLZMOD_aboutLogButtons(about, cw) {
   about.logs = DLZMOD_button(R, {
     anchors: [24, 280], size: [full, 56], text: "Download Logs",
     visible: DLZMOD_external(), onPress: () => DLZMOD_downloadLogs(),
+  });
+  about.eqImport = DLZMOD_button(R, {
+    anchors: [24 + half + 12, 225], size: [half, 46],
+    text: DLZMOD_external() ? "Upload EQ Presets..." : "Import EQ Presets...",
+    onPress: () => DLZMOD_external() ? DLZMOD_eqPick() : DLZMOD_eqFilesOpen(),
   });
   // the mixer's settings as a file and back: on the screen to and from the SD card or a USB drive
   about.svSettings = DLZMOD_button(R, {
