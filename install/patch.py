@@ -776,6 +776,7 @@ APP_PATCHES = [
         # Save Settings, Load Settings and Save Logs on the mixer itself: the files found, the outcome
         '$NET.addCallback("DLZMOD_FILES_LIST",(t=>DLZMOD_filesListed(t))),'
         '$NET.addCallback("DLZMOD_FILES_RESULT",(t=>DLZMOD_filesResult(t))),'
+        '$NET.addCallback("DLZMOD_EQ_IMPORT_RESULT",(t=>DLZMOD_eqFileResult(t))),'
         # the installer's backup on the card: its state, and Delete Backup's answer
         '$NET.addCallback("DLZMOD_BACKUP_STATE",(t=>DLZMOD_setBackupState(t))),'
         '$NET.addCallback("DLZMOD_BACKUP_RESULT",(t=>DLZMOD_backupResult(t))),'
@@ -1541,6 +1542,7 @@ SERVER_PATCHES = [
         # Save Settings, Load Settings (the list, the picked file) and Save Logs, from the mixer's own
         # screen only (DLZMOD_SCREEN_ONLY); not awaited, a large file takes a while
         'DLZMOD_FILES(e,t,a,i){DLZMOD_files(e,i,(()=>[ce("sd"),ce("usb")]))},'
+        'DLZMOD_EQ_IMPORT(e,t,a,i){DLZMOD_eqImportCommand(e,i,(()=>ce("sd")),{save:()=>Et(!0)})},'
         # the installer's backup on the card: its state (anyone), Delete Backup (the mixer's own
         # screen only, DLZMOD_SCREEN_ONLY); ce("sd") is DLZDATA's mount point
         'DLZMOD_BACKUP(e,t,a,i){DLZMOD_backup(e,i,(()=>ce("sd")))},'

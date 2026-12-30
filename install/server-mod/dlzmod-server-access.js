@@ -35,7 +35,7 @@ function DLZMOD_isLocal(address) {
 const DLZMOD_SCREEN_ONLY = ["MEDIA_DELETE", "MEDIA_RENAME", "PRESET_DELETE", "PRESET_RENAME", "SNAP_DELETE",
   "SNAP_RENAME", "SAMPLE_LOAD", "SAMPLE_PREVIEW_START", "FORMAT_USB", "FACTORY_RESET", "RESET", "RESTART_GUI",
   "DLZMOD_UPDATE_APPROVE", "DLZMOD_UPDATE_REVERT", "DLZMOD_BACKUP_DELETE", "DLZMOD_BT_NAME_SET", "DLZMOD_SETTINGS_LOAD",
-  "DLZMOD_FILES"];
+  "DLZMOD_FILES", "DLZMOD_EQ_IMPORT"];
 const DLZMOD_PAIRED_FILES = ["MEDIA_DELETE", "MEDIA_RENAME", "PRESET_DELETE", "PRESET_RENAME", "SNAP_DELETE", "SNAP_RENAME"];
 // server.js's recordings folders (full-size, XS), on the SD card and the USB stick
 const DLZMOD_REC_DIRS = ["DLZ_Creator_Recordings", "DLZ_Creator_XS_Recordings"];
@@ -109,7 +109,7 @@ function DLZMOD_cmdArgsRefusal(cmd, a, local, roots) {
   if (DLZMOD_RAW_NEW_NAME.includes(cmd) && !DLZMOD_plainName(a.newName)) return "not a plain name";
   if (!local && !DLZMOD_padKeyOk(cmd, a.bankKey)) return "not a pad";
   if (!local && cmd === "MEDIA_SWITCH_TRACK" && !DLZMOD_inMedia(a.path, roots)) return "not on the SD card or USB drive";
-  return "";
+  return DLZMOD_eqEditRefusal(cmd, a);
 }
 
 // stock sets <bankKey>name, file and ok itself (setDataKey), past DLZMOD_keyAllowed: only a pad's

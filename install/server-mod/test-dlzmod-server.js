@@ -5,7 +5,7 @@ const { tests } = require("./tests/harness");
 
 for (const feature of ["core", "updates", "network", "hostname", "access", "network-busy", "remote", "osc", "media",
   "files", "join", "rec-refused", "release", "defaults", "headphones", "headphone-usb", "bootlog", "backup", "time", "controls", "link", "diag", "sleep", "bluetooth", "save",
-  "start", "icons", "settingsfile", "mediafiles", "savelogs", "settingsold", "tabicon"]) {
+  "start", "icons", "settingsfile", "mediafiles", "savelogs", "settingsold", "eqimport", "tabicon"]) {
   require("./tests/" + feature);
 }
 

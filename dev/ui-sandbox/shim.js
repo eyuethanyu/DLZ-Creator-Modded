@@ -27,7 +27,7 @@ if (!ROOT || !fs.existsSync(path.join(ROOT, 'srv', 'server.js'))) {
   console.error('[sandbox] DLZ_SANDBOX_ROOT must be the sandbox folder (with srv/server.js): start it with dev/ui-sandbox.sh');
   process.exit(1);
 }
-const TOPS = new Set(['srv', 'tmp', 'etc', 'root', 'dev', 'proc', 'boot', 'var', 'run']);
+const TOPS = new Set(['srv', 'tmp', 'etc', 'root', 'dev', 'proc', 'sys', 'boot', 'var', 'run']);
 const ROOT_DRIVE = path.win32.parse(ROOT).root.slice(0, 1).toLowerCase();
 const ROOT_LOW = path.resolve(ROOT).toLowerCase();
 const inRoot = (p) => {
@@ -102,6 +102,16 @@ const FAKE_MEDIA = (process.env.DLZ_FAKE_MEDIA || '').split(',').filter((m) => m
 // an earlier run's list (the sandbox folder is shared between sessions): none until something mounts.
 // (in the sandbox folder, like every root path here)
 fs.rmSync('/proc/mounts', { force: true });
+// The EQ importer checks the card against the Linux root mount before staging anything.
+// All three files are under the redirected sandbox root, including on a Windows host.
+if (FAKE_MEDIA.some((d) => d.parent === 'mmcblk0')) {
+  fs.mkdirSync('/sys/block/mmcblk0/device', { recursive: true });
+  fs.mkdirSync('/sys/block/mmcblk0/mmcblk0p1', { recursive: true });
+  fs.mkdirSync('/proc/self', { recursive: true });
+  fs.writeFileSync('/sys/block/mmcblk0/device/type', 'SD\n');
+  fs.writeFileSync('/sys/block/mmcblk0/mmcblk0p1/dev', '179:1\n');
+  fs.writeFileSync('/proc/self/mountinfo', '20 1 179:1 / / rw - ext4 /dev/mmcblk0p1 rw\n');
+}
 function fakeLsblk() {
   return JSON.stringify({ blockdevices: FAKE_MEDIA.map((d) => ({
     name: d.parent, path: '/dev/' + d.parent, fstype: null, mountpoint: null, subsystems: d.subsystems, size: '59.5G',

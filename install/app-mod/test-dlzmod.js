@@ -7,7 +7,7 @@ for (const f of ["download", "meters", "header", "media", "player", "header-mess
   "release", "upload", "network", "bluetooth", "remote-network", "osc", "wifi", "mod-page", "time", "network-logs",
   "meters-horizontal", "updates-repaint", "theme", "spectrum", "paint", "knobs", "controls", "link", "audio", "headphones", "sources",
   "limiter", "sleep", "pad-colours", "browser", "controls-page", "sleep-page", "marks", "audio-labels",
-  "sources-button", "rec-refused", "crashed", "failing-card", "icons", "settingsfile", "mediafiles", "questions"]) {
+  "sources-button", "rec-refused", "crashed", "failing-card", "icons", "settingsfile", "mediafiles", "eq-import", "questions"]) {
   require("./tests/" + f);
 }
 
