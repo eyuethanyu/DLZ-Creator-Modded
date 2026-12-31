@@ -124,6 +124,7 @@ async function changes() {
       "x.pdf": "\0", "x.ttf": "\0", "x.otf": "\0", "x.woff": "\0", "x.woff2": "\0" });
     assert.strictEqual(r.state, "clean");
     assert(!r.failed);
+    assert(r.summary.includes("PR #7 at commit `head000000`."));
   });
   await check("a link and a submodule, wherever they are", async () => {
     const r = await run({}, { "docs/x": { text: "../AGENTS.md", mode: "120000" },
@@ -447,19 +448,26 @@ async function thisRepo() {
 // rules.yml without comments, empty lines and the action's version. Each line is there for the check to
 // hold: a change here needs a reason in rules.yml.
 const WORKFLOW = `name: rules
+run-name: 'Rules scan for PR #\${{ inputs.pr_number }}'
 on:
-  pull_request_target:
-    types: [opened, reopened, synchronize, edited, labeled, unlabeled]
+  workflow_dispatch:
+    inputs:
+      pr_number:
+        description: Pull request number
+        required: true
+        type: string
 permissions:
   contents: read
-concurrency:
-  group: rules-\${{ github.event.pull_request.number }}
-  cancel-in-progress: true
+  pull-requests: read
 jobs:
   rules:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
+      - name: Verify trusted dispatch ref
+        run: |
+          test "$GITHUB_REF" = refs/heads/main ||
+            { echo "::error::Run the Rules scan from main"; exit 1; }
       - uses: actions/checkout@<commit>
         with:
           persist-credentials: false
@@ -467,7 +475,11 @@ jobs:
       - name: Rules for AI tools and hidden text
         env:
           GH_TOKEN: \${{ github.token }}
-        run: node .github/rules-check.js
+          PR_NUMBER: \${{ inputs.pr_number }}
+        run: |
+          [[ "$PR_NUMBER" =~ ^[1-9][0-9]*$ ]] ||
+            { echo "::error::Enter a positive pull request number"; exit 1; }
+          node .github/rules-check.js "$PR_NUMBER" "$GITHUB_REPOSITORY"
 `;
 
 (async () => {

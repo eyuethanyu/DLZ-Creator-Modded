@@ -404,6 +404,18 @@ the installer image and an update from a card running the previous release.
 
 ## GitHub workflow
 
+### Check of the rules for AI tools
+
+Before merging a pull request, run **Actions → rules → Run workflow** on `main` and enter its PR
+number. The scanner runs from the selected commit on `main` with a read-only token. It reads PR
+metadata and file contents through the GitHub API without checking out PR code.
+
+Match the commit in the run summary to the current PR head. Rerun the scan after commits, a base
+change, or applying a confirmation label. Follow the summary when the scan flags files for review.
+The result is in Actions, separate from the PR's automatic `checks` job.
+
+### Issues and pull requests
+
 The [issues in this fork](https://github.com/eyuethanyu/DLZ-Creator-Modded/issues) are the roadmap.
 Read the issue and every comment before starting work. Ask the owner before opening a new issue.
 Keep lasting knowledge in the notes and link to it from each issue.

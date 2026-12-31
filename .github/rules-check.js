@@ -177,8 +177,8 @@ const TITLES = {
 const NEXT = {
   notice: "The maintainer's own pull request: nothing to confirm here, the review reads them.",
   many: "Please split this into smaller pull requests: no label can confirm this one.",
-  base: `Please change its base branch to \`${BASE}\` (Edit, next to the title): the check then runs again by`
-    + " itself. No label can confirm it here.",
+  base: `Please change its base branch to \`${BASE}\` (Edit, next to the title) before the maintainer reruns the scan.`
+    + " No label can confirm it here.",
 };
 
 function fileLines(files) {
@@ -218,7 +218,7 @@ function report(input, result) {
   const { state, code, files } = result;
   const failed = !["clean", "notice", "confirmed"].includes(state);
   const level = failed ? "error" : state === "notice" ? "warning" : "notice";
-  const summary = [`## ${TITLES[state]}`, "", ...fileLines(files)];
+  const summary = [`## ${TITLES[state]}`, "", `PR #${input.number} at commit \`${input.head}\`.`, "", ...fileLines(files)];
   if (state === "open") summary.push(...howToConfirm(input, code));
   if (NEXT[state]) summary.push("", NEXT[state]);
   const start = (at) => `::${level} ${at}title=${inField(TITLES[state])}::`;
