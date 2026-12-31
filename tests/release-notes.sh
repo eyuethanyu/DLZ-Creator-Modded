@@ -1,6 +1,6 @@
 #!/bin/bash
 # The notes of a GitHub release (install/release/release-notes.sh, run by .github/workflows/release.yml):
-# the highlights for Discord, grouped and in order, prefixes off, issue numbers, the GPL note with links at the tag, and the stops
+# the highlights, section order, title prefixes, issue numbers, GPL links at the tag, and the stops
 # (no version tag, VERSION another one, no or an empty section, a bullet without a known prefix).
 # Offline, in a temporary folder; CI runs it.
 set -u

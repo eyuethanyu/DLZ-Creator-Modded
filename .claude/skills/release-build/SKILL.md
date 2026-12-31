@@ -112,5 +112,5 @@ check Ed25519; without one it says `SIGNATURE NOT CHECKED`: never publish then).
 that is not of the tagged commit and a release that is not a draft. `DIFFERENT` or a failed signature: never publish; the build
 environment differs between the two sides, find out why. A drop-in release: test the update from
 the draft's `.tar` + `.tar.sig` on the mixer before publishing. The notes' first line, the
-highlights (posted in Discord on publishing) and publishing stay with the maintainer, on GitHub. On
+highlights and publishing stay with the maintainer, on GitHub. On
 a test tag (`vX.Y.Z-testN`) `compare` works the same, on unsigned files.

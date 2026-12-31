@@ -3,8 +3,7 @@
 # on a version tag; by hand to look at them first):
 #   - a line to replace before publishing: how to get it (a drop-in update or a full install)
 #   - the highlights for owners, drafted from the DLZ features, DLZ bugs and mod bugs ("Fixed: ...",
-#     no issue numbers): edited before publishing, they go to Discord as they are
-#     (.github/workflows/announce.yml)
+#     no issue numbers)
 #   - the tag's `## vX.Y.Z` section of CHANGELOG.md, grouped under the section headings without the
 #     title prefixes ("DLZ features", "DLZ bugs fixed", "Mod features", "Mod bugs fixed"; empty ones
 #     left out), each with its issue number when the issue list has its exact title
@@ -65,7 +64,7 @@ tr -d '\r' < "$REPO/CHANGELOG.md" | awk -v ver="$VER" -v issues="$ISSUES" -v ins
     if (bad) exit 1
     if (!n) { print "release-notes: the ## " ver " section of CHANGELOG.md is empty" > "/dev/stderr"; exit 1 }
     if (install_note != "") print install_note
-    else print "**Before publishing, replace this line:** \"**Update from vX.Y.Z:** copy both update files ...\" (a drop-in from the previous release) or \"**New install:** download the installer image ...\" (a full install; copy your recordings off the card first); see the notes of v0.2.0. Then edit the highlights below for owners (keep what they notice on the mixer, in their words): they go to Discord as they are."
+    else print "**Before publishing, replace this line:** \"**Update from vX.Y.Z:** copy both update files ...\" (a drop-in from the previous release) or \"**New install:** download the installer image ...\" (a full install; copy your recordings off the card first); see the notes of v0.2.0. Then edit the highlights below for owners (keep what they notice on the mixer, in their words)."
     if (hl[1] hl[2] hl[4] != "") printf "\n%s%s%s", hl[1], hl[2], hl[4]
     for (i = 1; i <= 4; i++) if (item[i] != "") printf "\n### %s\n%s", head[i], item[i]
   }'
