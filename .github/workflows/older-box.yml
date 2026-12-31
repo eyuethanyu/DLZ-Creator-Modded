@@ -8,12 +8,17 @@ name: older-box
 on:
   release:
     types: [published]
+  workflow_call:
+    inputs:
+      tag:
+        required: true
+        type: string
 
 permissions: {}
 
 jobs:
   older-box:
-    if: ${{ !contains(github.event.release.tag_name, '-test') }}
+    if: ${{ !contains(inputs.tag || github.event.release.tag_name, '-test') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -21,11 +26,12 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: refs/tags/${{ inputs.tag || github.event.release.tag_name }}
           persist-credentials: false
 
       - name: Box on the older releases
         env:
-          TAG: ${{ github.event.release.tag_name }}
+          TAG: ${{ inputs.tag || github.event.release.tag_name }}
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: bash install/release/older-box.sh

@@ -98,7 +98,7 @@ organised: "GitHub workflow" below and [CONTRIBUTING.md](../CONTRIBUTING.md).
 | `vendor/` | Third-party U-Boot, downloaded in Setup (git-ignored) |
 | `build/` | Generated images/scripts (git-ignored) |
 | `dumps/` | Data read from the device (git-ignored, never share) |
-| `.github/` | Issue templates (bug, feature, help with an install), the pull request template, `CODEOWNERS` (who reviews) and the checks GitHub runs on every push and pull request (`workflows/checks.yml`: unit tests, key guards, updater checks, the SSH skill's read-only guard, the release notes and their Discord message, script syntax), the draft release a version tag makes, with the release files built and signed (`workflows/release.yml`, "Releases" step 5), the message in Discord when a release is published (`workflows/announce.yml`) and the box "This is an older version" on the releases before it (`workflows/older-box.yml`), and the check of the rules for AI tools on pull requests (`workflows/rules.yml`, `rules-check.js`) |
+| `.github/` | Issue templates (bug, feature, help with an install), the pull request template, `CODEOWNERS` (who reviews) and the checks GitHub runs on every push and pull request (`workflows/checks.yml`: unit tests, key guards, updater checks, the SSH skill's read-only guard, the release notes and their Discord message, script syntax), the publication a version change starts, with the release files built and signed (`workflows/release.yml`, "Releases" step 5), the message in Discord when a release is published (`workflows/announce.yml`) and the box "This is an older version" on the releases before it (`workflows/older-box.yml`), and the check of the rules for AI tools on pull requests (`workflows/rules.yml`, `rules-check.js`) |
 | `AGENTS.md`, `CLAUDE.md` | The rules for work with an AI tool: `AGENTS.md` for every tool, `CLAUDE.md` loads it and adds how the maintainer works with Claude Code |
 | `.claude/skills/` | Step-by-step guides, skills in Claude Code and plain text for any other tool (`AGENTS.md` says which for which work): the device review, the UI sandbox, SSH to your mixer, the release build, the USB audio check (`audio-check`, with `dev/usbloop.py`) |
 
@@ -185,7 +185,7 @@ The repo is public, so what goes into it is limited by what the project may publ
 | `release/reinstall-below` | - | The first version every card must have been installed with (a full install, v0.3.0 now): `mkpackage.sh` writes it as `REINSTALL_BELOW` with `REINSTALL=yes`, so older cards refuse the package as a drop-in ([notes/updates.md](../notes/updates.md), "Drop-in update") |
 | `release/mkinstaller.sh` | build environment / WSL | Build the flashable installer image around a package (`--dry-run`: writes nothing on the device); the FAT is made and filled inside the image file (dosfstools, mtools: no loop device, mount or root). Development builds are named `-dev-<commit>`; `RELEASE=1` (clean tree only) gives the release name |
 | `release/buildenv/`, `release/buildenv.sh` | WSL (Docker Desktop) / GitHub | The pinned build environment of the release files (Debian trixie by digest, every package from one snapshot.debian.org moment) and the wrapper that runs a command in it with the repo at `/src`: the PC and the tag's workflow build in the same image, so the same commit gives the same bytes |
-| `release/ci-build.sh` | GitHub | The tag's release build (`workflows/release.yml`): `RELEASE=1` package and installer image in the build environment, signed with the release key from the protected environment `release` (a test tag: unsigned; the installer image builds in a second run without the key or its passphrase), `SHA256SUMS`, and the files the draft gets (`attach.txt`: the update file only when a card can take it as a drop-in) |
+| `release/ci-build.sh` | GitHub | The tag's release build (`workflows/release.yml`): `RELEASE=1` package and installer image in the build environment, signed with the release key from the protected environment `release` (a test tag: unsigned; the installer image builds in a second run without the key or its passphrase), `SHA256SUMS`, and the files the release gets (`attach.txt`: the update file only when a card can take it as a drop-in) |
 | `release/build-release.sh`, `release/build-release.cmd` | WSL (root) / Windows (double-click) | The PC's release build in one step, in the build environment: the `RELEASE=1` package unsigned (`UNSIGNED=1`, no key on the PC) and the installer image around it, to test on the mixer and compare with GitHub's build of the same commit; then a dev image of that commit (dev key from `%USERPROFILE%\.dlzmod-keys`, or `DLZMOD_KEYS_WIN`). Each step starts with a `== ` line. Claude Code runs it with the `release-build` skill (`release.sh build`, in the background, its output in `build/release-build.log`); the `.cmd` runs it in a window |
 | `release/vendor.sh`, `release/uboot-safe.py`, `release/mkglyphs.py`, `release/mklogo.py`, `release/fat-fixtimes.py` | WSL | Pinned U-Boot/busybox downloads (Debian sha256); U-Boot's built-in defaults made safe (SD card only, no USB, the Banana Pi's Ethernet switched off in its device tree); font atlas for the installer screens; the MODDED sticker with the version for the installer screens; the installer image's FAT file times set to `SOURCE_DATE_EPOCH` (same package, same image) |
 | `installer/` | device | Installer U-Boot script (`boot.txt`), `/init` (checks, eMMC lock, accept screen, dry run, real install), `install-card.sh` (the write steps: `DLZDATA` first at the full card size, copy and compare with the eMMC backup made from the same read (`DLZDATA/dlzmod-backup/`), new UUID, partition table, `card-core.sh`, bootloader last; on a failure before `DLZDATA` exists, a small `DLZLOG` partition with the log) `ui.py` (screens and touch, stdlib only), busybox applet list, and for a mixer the mod does not support `probe.sh` (hardware report; the backup for analysis on other firmware, eMMC user area only, onto a `DLZDUMP` partition) with `boards.txt` (the bootloaders the backup is offered for) |
@@ -404,6 +404,18 @@ the installer image and an update from a card running the previous release.
 
 ## GitHub workflow
 
+### Check of the rules for AI tools
+
+Before merging a pull request, run **Actions → rules → Run workflow** on `main` and enter its PR
+number. The scanner runs from the selected commit on `main` with a read-only token. It reads PR
+metadata and file contents through the GitHub API without checking out PR code.
+
+Match the commit in the run summary to the current PR head. Rerun the scan after commits, a base
+change, or applying a confirmation label. Follow the summary when the scan flags files for review.
+The result is in Actions, separate from the PR's automatic `checks` job.
+
+### Issues and pull requests
+
 The [issues in this fork](https://github.com/eyuethanyu/DLZ-Creator-Modded/issues) are the roadmap.
 Read the issue and every comment before starting work. Ask the owner before opening a new issue.
 Keep lasting knowledge in the notes and link to it from each issue.
@@ -495,90 +507,32 @@ Keep lasting knowledge in the notes and link to it from each issue.
   An image (installer, dev or release
   card) still gets a device review for what it adds beyond the merged PRs: build scripts, the card,
   the installer.
-- **Releases**: all release files must come from the same tested commit on `main`.
-  1. Review all changes on `main` since the last published tag together, including interactions
-     across PRs. Check `VERSION`, the milestone and the changelog. If files need edits, open a
-     preparation PR from a short-lived branch such as `release/vX.Y.Z` off `origin/main` into
-     `main`. Complete review and wait for the owner to merge it. If the tree is already ready,
-     proceed directly to the build.
-  2. Fetch `origin`, check out `origin/main` in a clean worktree and record its full SHA
-     (`git rev-parse origin/main`). Run `bash .claude/skills/release-build/release.sh build`
-     and `bash .claude/skills/release-build/release.sh check`. The PC builds unsigned in the
-     same pinned environment as GitHub. Verify the commit in `package.env`, review the image,
-     then test it on the mixer. The build also leaves a dev installer image of the same commit
-     in `build/devcard/` for a new dev card. See the
-     [release build skill](../.claude/skills/release-build/SKILL.md).
-  3. Check the milestone with `gh issue list --milestone vX.Y.Z --state open`. Resolve or move
-     open items and verify deferred "Done when" checks on the candidate. Match the user-facing
-     closed issues to the `## vX.Y.Z` section of `CHANGELOG.md` and move any deferred bullet
-     with its issue. Make any corrections by PR into `main` and repeat the build and tests.
-  4. Immediately before tagging, run `bash .claude/skills/release-build/release.sh ready`.
-     Require `READY` and verify the tested SHA still equals the fetched `origin/main` tip.
-     If `main` advances, review the new changes and repeat steps 2–4 on the new commit.
-  5. The maintainer creates and pushes an annotated tag on the **tested main commit**.
-     Confirm that `HEAD` is still the SHA recorded in step 2 and `VERSION` names the intended release.
+- **Releases**: prepare a short-lived `release/vX.Y.Z` PR from `origin/main` into `main`.
+  Set `VERSION` and add the matching `CHANGELOG.md` section. Review the changes since the
+  previous release together, check the milestone and test the candidate on the mixer. Use the
+  [release build skill](../.claude/skills/release-build/SKILL.md) for an unsigned local build or
+  a `vX.Y.Z-testN` draft preview. Repeat affected checks if the candidate changes.
 
-     ```bash
-     version=$(tr -d '\r\n' < VERSION)
-     git tag -a "$version" -m "$version" HEAD && git push origin "refs/tags/$version"
-     ```
+  A merge that changes `VERSION` runs `tag-release.yml`. It tags the merged commit and starts
+  `release.yml` on that tag. For a deliberate manual release, the maintainer can push an annotated
+  tag on a tested commit on `main`. Test tags still produce unsigned drafts.
 
-     The tag's workflow (`.github/workflows/release.yml`) checks it (annotated, on `main`, `VERSION`
-     the same, a `## vX.Y.Z` section in `CHANGELOG.md` that is not empty) and makes a **draft**
-     release with the notes from `install/release/release-notes.sh`: the section grouped under the
-     section headings of "`CHANGELOG.md`" below, without the title prefixes, with the issue numbers,
-     then how to check the download and the GPL source note from the README's "Legal" (U-Boot and
-     busybox versions and their Debian source links, at the tag; update the README when `vendor.sh`
-     pins new ones). Then its job `build-release` waits for the maintainer's approval (the
-     environment `release`, GitHub: Actions, the run, "Review deployments"), builds the release files
-     in the build environment, signs the package with the release key and attaches them with a
-     `SHA256SUMS` (`install/release/ci-build.sh`): the installer image, and the update file (`.tar` +
-     `.tar.sig`) only when a card can take it as a drop-in, that is unless `reinstall-below` is this
-     version ([notes/updates.md](../notes/updates.md), "Release files"). Then, on the PC, check the
-     draft against the tested build of step 2:
-     `bash .claude/skills/release-build/release.sh compare vX.Y.Z` downloads the draft, runs
-     `sha256sum -c SHA256SUMS`, and checks that its image and tar are the PC's byte for byte and that
-     the signature verifies with `install/keys/release.pub`; it refuses a build that is not of the
-     tagged commit or a release that is not a draft. A difference means the build environment is not
-     the same on both: never publish, find out why. A drop-in release: test the update from the
-     draft's `.tar` + `.tar.sig` on the mixer before publishing (the PC's tar is unsigned, cards
-     refuse it). Last, on GitHub: replace
-     the notes' first line with how to get it ("Update from vX.Y.Z: copy the update files" or "Full
-     install with the installer image (copy your recordings off the card first)"; v0.2.0's notes as
-     the example), edit the highlights under it for owners (drafted from the DLZ features, DLZ bugs and
-     mod bugs: keep what they notice on the mixer, merge and reword in their words), and publish.
-     After verifying publication, move the shipped issues to "Released" and close the milestone.
-     Publishing posts one message in the project's Discord (`.github/workflows/announce.yml`):
-     @everyone, the name, the highlights (the `- ` lines before the first `###` heading, as they are
-     but without a trailing issue number), how to get it (an update from the version in
-     "**Update from vX.Y.Z", else a new install only) and the link (`install/release/announce.jq`); it
-     refuses notes that still say "Before publishing, replace this line" or have no highlights (fix
-     them, then re-run the failed job; a re-run of a job that posted posts again), skips
-     test releases and tags that are not on `main`, and posts nothing without the `DISCORD_WEBHOOK` secret (set once by the maintainer:
-     `gh secret set DISCORD_WEBHOOK`; the webhook URL is never in the repo). It also puts the box "This is
-     an older version", with a link to the latest release, above the notes of every older release that
-     has none (`.github/workflows/older-box.yml`, `install/release/older-box.sh`): nothing to do by hand;
-     a failed run can be re-run, and editing notes posts nothing in Discord. The release key is in
-     the environment `release` (secrets `DLZMOD_RELEASE_KEY`, the key file, and `DLZMOD_SIGNING_PASS`,
-     set once by the maintainer, `gh secret set <name> --env release`; it only runs for `v*` tags and
-     only after approval; only the package's build sees the key, #179); the spare key `release2` never goes to GitHub: a withdrawal release (#63)
-     is signed on the PC (`RELEASE_KEY=release2`, [notes/updates.md](../notes/updates.md), "Signing
-     keys"). A try: a tag `vX.Y.Z-testN` on any branch makes a draft "vX.Y.Z-testN (test)" with the
-     same files unsigned (job `build-test`: no key, no approval; `release.sh compare` works on it
-     too); delete the draft and the tag afterwards
-     (`gh release delete vX.Y.Z-testN --cleanup-tag`).
-- **Version bump**: after publishing, open a dedicated PR (`docs/vX.Y.Z-bump`) from
-  `origin/main` into `main` to set `VERSION` for the next cycle. Merge it before starting
-  that cycle's feature and fix branches so their dev builds share a version
-  ([notes/updates.md](../notes/updates.md), "Versions and channels").
+  The tagged commit must pass the `main` checks. Review the deployment under **Actions → release → Review deployments**. Approval gives the
+  build access to the protected `release` environment. The successful signed build publishes its
+  installer and `SHA256SUMS` with generated notes. It also publishes the signed update files when
+  an installed card can take a drop-in. Check the release candidate before granting approval.
+  The release workflow runs the Discord announcement and older-release notice on success.
+  If an upload fails and leaves an incomplete draft, confirm its tag and failed run in GitHub
+  before removing that draft and rerunning the build. Keep the annotated tag.
+  After verifying publication, move the shipped issues to **Released** and close the milestone.
 - **Patches**: use a `patch/...` branch from the current `origin/main` and the same PR review
   and device gates as any fix. A docs-only patch ends at merge. For a firmware correction,
   check what else has landed since the published tag. A tag includes the entire tested commit.
   If the next cycle's changes are already on `main`, agree the scope and version with the owner
   before preparing the release. Never relabel unrelated changes as a patch. For a patch-only
   release, set the next patch version in `VERSION` and add its section to `CHANGELOG.md`
-  in the patch PR. Use that PR for step 1 and follow the same release checks from step 2.
-- **`CHANGELOG.md`**: the bump PR opens a `## vX.Y.Z` section for the next version, newest first.
+  in the patch PR. Follow the release checks above.
+- **`CHANGELOG.md`**: the release PR opens a `## vX.Y.Z` section for the new version, newest first.
   Each PR that finishes a user-facing milestone issue adds its title as a bullet there.
   Check the section against the milestone before tagging. Bullets ordered `DLZ FEATURE`,
   `DLZ BUG`, `MOD FEATURE`, `MOD BUG` (no `ANALYSIS`, `DEV` or `release`; one line each, nothing else in the section: the release notes are made from it, and `release-notes.sh` stops on anything else): what changes on the mixer first,

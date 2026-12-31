@@ -59,7 +59,7 @@ jobs:
       - name: Guards of the UI sandbox
         run: node tests/ui-sandbox.js
 
-      # the check itself runs in rules.yml, from main; this also looks for hidden text in the whole repo
+      # rules.yml scans a selected PR from main; this also looks for hidden text in the whole repo
       - name: Check of the rules for AI tools
         run: node tests/rules-check.js
 
