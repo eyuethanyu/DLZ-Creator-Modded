@@ -98,7 +98,7 @@ organised: "GitHub workflow" below and [CONTRIBUTING.md](../CONTRIBUTING.md).
 | `vendor/` | Third-party U-Boot, downloaded in Setup (git-ignored) |
 | `build/` | Generated images/scripts (git-ignored) |
 | `dumps/` | Data read from the device (git-ignored, never share) |
-| `.github/` | Issue templates (bug, feature, help with an install), the pull request template, `CODEOWNERS` (who reviews) and the checks GitHub runs on every push and pull request (`workflows/checks.yml`: unit tests, key guards, updater checks, the SSH skill's read-only guard, the release notes and their Discord message, script syntax), the publication a version change starts, with the release files built and signed (`workflows/release.yml`, "Releases" step 5), the message in Discord when a release is published (`workflows/announce.yml`) and the box "This is an older version" on the releases before it (`workflows/older-box.yml`), and the check of the rules for AI tools on pull requests (`workflows/rules.yml`, `rules-check.js`) |
+| `.github/` | Issue templates (bug, feature, help with an install), the pull request template, `CODEOWNERS` (who reviews) and the checks GitHub runs on every push and pull request (`workflows/checks.yml`: unit tests, key guards, updater checks, the SSH skill's read-only guard, the release notes, script syntax), the publication a version change starts, with the release files built and signed (`workflows/release.yml`, "Releases" step 5), the box "This is an older version" on the releases before it (`workflows/older-box.yml`), and the check of the rules for AI tools on pull requests (`workflows/rules.yml`, `rules-check.js`) |
 | `AGENTS.md`, `CLAUDE.md` | The rules for work with an AI tool: `AGENTS.md` for every tool, `CLAUDE.md` loads it and adds how the maintainer works with Claude Code |
 | `.claude/skills/` | Step-by-step guides, skills in Claude Code and plain text for any other tool (`AGENTS.md` says which for which work): the device review, the UI sandbox, SSH to your mixer, the release build, the USB audio check (`audio-check`, with `dev/usbloop.py`) |
 
@@ -521,7 +521,7 @@ Keep lasting knowledge in the notes and link to it from each issue.
   build access to the protected `release` environment. The successful signed build publishes its
   installer and `SHA256SUMS` with generated notes. It also publishes the signed update files when
   an installed card can take a drop-in. Check the release candidate before granting approval.
-  The release workflow runs the Discord announcement and older-release notice on success.
+  The release workflow updates the older-release notices after publication.
   If an upload fails and leaves an incomplete draft, confirm its tag and failed run in GitHub
   before removing that draft and rerunning the build. Keep the annotated tag.
   After verifying publication, move the shipped issues to **Released** and close the milestone.
