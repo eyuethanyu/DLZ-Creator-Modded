@@ -855,6 +855,7 @@ async function DLZMOD_settingsLoad(args, send, root, o) {
   // the file on the card waits for the next upload to replace it
   if (!a.load && (s.loading || DLZMOD_updateWrite.running)) return void (s.pending = null);
   if (!a.load) return DLZMOD_settingsDrop(dir, o);
+  if (DLZMOD_toneHub) DLZMOD_toneHalt(DLZMOD_toneHub);
   // the one write to the card, from here to the end: no update upload or boot log copy in between
   s.loading = true;
   DLZMOD_updateWrite.running = true;

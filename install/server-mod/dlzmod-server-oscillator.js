@@ -1,15 +1,21 @@
-// A test signal belongs to one visit to the local screen. Send only to the
-// engine that advertised the physical routes. A hub key would survive a restart.
+// A test signal belongs to one visit to the local screen. A hub key would survive a restart.
 var DLZMOD_toneHub;
 function DLZMOD_toneState() {
-  if (!DLZMOD_toneHub) DLZMOD_toneHub = { engine: null, seen: 0, owner: null, live: null, timer: null };
+  if (!DLZMOD_toneHub) DLZMOD_toneHub = { engine: null, seen: null, owner: null, live: null, timer: null };
   return DLZMOD_toneHub;
 }
 
-function DLZMOD_toneWatch(socket, conn) {
+// dspserver and faderlink share a loopback transport, User-Agent and INIT.
+// Only the host bench can supply a known DSP connection. The card passes no identity.
+function DLZMOD_toneWatch(socket, conn, verifiedDsp = null) {
   try {
-    if (!DLZMOD_ctlLocalSio(conn)) return;
-    socket.on("disconnect", () => DLZMOD_toneLost(conn.send));
+    if (conn !== verifiedDsp || !DLZMOD_ctlLocalSio(conn) || conn === DLZMOD_ctlFader) return;
+    const send = conn.send;
+    socket.once("disconnect", () => DLZMOD_toneLost(send));
+    const s = DLZMOD_toneState();
+    DLZMOD_toneHalt(s);
+    s.engine = send;
+    s.seen = null;
   } catch (e) {
     console.error("dlzmod: oscillator watch:", e.message);
   }
@@ -22,44 +28,38 @@ function DLZMOD_toneLost(send) {
   if (send === s.engine) {
     DLZMOD_toneHalt(s);
     s.engine = null;
+    s.seen = null;
   }
 }
 
-// [guess] The local DSP client's VU command carries the same map as the screen receives.
-// Ignore the screen's own capability list: only the graph can authorize a physical route.
-// A VU frame is hot, so inspect the sine group without collecting its other keys.
+// Only accepted commands reach this hook. A VU frame can refresh a known engine,
+// never identify one or move its route to a different socket.
 function DLZMOD_toneObserve(msg, conn) {
+  const s = DLZMOD_toneHub;
+  if (!s || !s.engine || !msg || typeof msg.cmd !== "string") return;
   try {
-    if (!msg || typeof msg.cmd !== "string") return;
-    if (msg.cmd === "VU" && DLZMOD_ctlLocalSio(conn)) {
-      DLZMOD_toneMeter(conn.send, msg.args || msg.data);
-    } else if (DLZMOD_toneHub && DLZMOD_toneHub.live && DLZMOD_toneReset(msg.cmd, conn)) {
-      DLZMOD_toneHalt(DLZMOD_toneHub);
+    if (msg.cmd === "VU" || msg.cmd === "INIT") {
+      if (!conn || conn.send !== s.engine) return;
+      DLZMOD_toneMeter(s, msg.cmd === "VU" ? msg.args || msg.data : null);
+    } else if (s.live && /^(SNAP_LOAD|SNAP_DEFAULT_LOAD|RESET|FACTORY_RESET|RESTART_GUI)$/.test(msg.cmd)) {
+      DLZMOD_toneHalt(s);
     }
   } catch (e) {
     console.error("dlzmod: oscillator:", e.message);
-    if (DLZMOD_toneHub) DLZMOD_toneHalt(DLZMOD_toneHub);
+    DLZMOD_toneHalt(s);
+    s.seen = null;
   }
 }
 
-function DLZMOD_toneReset(cmd, conn) {
-  if (cmd === "INIT") return conn && conn.send === DLZMOD_toneHub.engine;
-  return /^(SNAP_LOAD|SNAP_DEFAULT_LOAD|RESET|FACTORY_RESET|RESTART_GUI|DLZMOD_SETTINGS_LOAD)$/.test(cmd);
-}
-
-function DLZMOD_toneMeter(send, vu) {
+function DLZMOD_toneMeter(s, vu) {
   const field = vu && vu["dlzmod.tone.sine"];
   const sine = typeof field === "string" && field.length > 0;
-  if (!sine && !DLZMOD_toneHub) return;
-  const s = DLZMOD_toneState();
-  if (!sine && send !== s.engine) return;
   const now = DLZMOD_monoNow();
-  if (send !== s.engine || !sine || now - s.seen >= 1200) {
+  if (!sine || s.seen === null || now < s.seen || now - s.seen >= 1200) {
     DLZMOD_toneHalt(s);
-    s.engine = sine ? send : null;
-    if (s.engine) DLZMOD_toneWrite(s, null);
+    if (sine) DLZMOD_toneWrite(s, null);
   }
-  s.seen = now;
+  s.seen = sine ? now : null;
 }
 
 // The socket is dedicated to dspserver. Sending directly keeps the command out of
@@ -91,8 +91,8 @@ function DLZMOD_toneHalt(s) {
 function DLZMOD_toneCurrent(s) {
   const now = DLZMOD_monoNow();
   if (s.owner && (now >= s.until || s.owner !== DLZMOD_noteState.screen)) DLZMOD_toneHalt(s);
-  if (!s.engine || now < s.seen || now - s.seen >= 1200 || DLZMOD_sleepState().on ||
-      (DLZMOD_settingsState && DLZMOD_settingsState.setting)) {
+  if (!s.engine || s.seen === null || now < s.seen || now - s.seen >= 1200 || DLZMOD_sleepState().on ||
+      (DLZMOD_settingsState && (DLZMOD_settingsState.loading || DLZMOD_settingsState.setting))) {
     DLZMOD_toneHalt(s);
     return false;
   }

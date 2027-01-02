@@ -1,11 +1,14 @@
 const assert = require("node:assert/strict");
 const { EventEmitter } = require("node:events");
-const { ctx, test, plain, HANDLERS, ROOTS } = require("./harness");
+const fs = require("node:fs");
+const path = require("node:path");
+const vm = require("node:vm");
+const { ctx, test, plain, HANDLERS, ROOTS, INSTALL } = require("./harness");
 
 const tone = { op: "start", signal: "sine", gain: -30, frequency: 1000, outputs: 1 };
 const vu = { "dlzmod.tone.sine": "AA" };
 
-function bench(fn, lite = false) {
+function bench(fn, lite = false, trusted = true) {
   const jobs = new Map(), frames = [], replies = [], screen = new EventEmitter();
   const old = { setTimeout: ctx.setTimeout, clearTimeout: ctx.clearTimeout, isDLZLite: ctx.isDLZLite,
     DLZMOD_monoNow: ctx.DLZMOD_monoNow, DLZMOD_sleepStore: ctx.DLZMOD_sleepStore };
@@ -47,7 +50,8 @@ function bench(fn, lite = false) {
   };
   try {
     ctx.DLZMOD_screenConnect(send, screen);
-    ctx.DLZMOD_toneWatch(socket, conn);
+    if (trusted) ctx.DLZMOD_toneWatch(socket, conn, conn);
+    else ctx.DLZMOD_toneWatch(socket, conn);
     fn({ send, engine, conn, socket, screen, ask, observe, frames, advance, jobs, replies });
   } finally {
     screen.emit("close");
@@ -57,6 +61,67 @@ function bench(fn, lite = false) {
     Object.assign(ctx, old);
   }
 }
+
+test("oscillator: loopback Socket.IO and a claimed sine group cannot identify the DSP", () => {
+  for (const lite of [true, false]) bench(({ ask, conn, frames, observe }) => {
+    ctx.DLZMOD_toneObserve({ cmd: "INIT" }, conn);
+    observe();
+    assert.equal(ask(tone).available, false);
+    assert.deepEqual(frames, []);
+  }, lite, false);
+});
+
+test("oscillator: a second local peer cannot hijack or renew an active route", () => {
+  for (const lite of [true, false]) bench(({ ask, conn, frames, observe, advance, socket }) => {
+    const diverted = [];
+    const peer = { send: Object.assign((msg) => diverted.push(msg), conn.send) };
+    const other = new EventEmitter();
+    ctx.DLZMOD_toneWatch(other, peer);
+    observe();
+    assert.ok(ask(tone).running);
+    advance(800);
+    ctx.DLZMOD_toneObserve({ cmd: "INIT" }, peer);
+    observe({}, peer);
+    observe(vu, peer);
+    assert.ok(ask({ op: "ping" }).running);
+    advance(400);
+    assert.equal(ask({ op: "ping" }).available, false);
+    assert.equal(frames.at(-1), null);
+    socket.emit("disconnect");
+    observe();
+    observe(vu, peer);
+    assert.equal(ask(tone).available, false);
+    assert.deepEqual(diverted, []);
+  }, lite);
+});
+
+// Exercise the actual dispatch prefix so moving observation ahead of refusal breaks the test.
+test("oscillator: refused commands cannot cancel a ramp, accepted resets and scene loads do", () => {
+  const src = fs.readFileSync(path.join(INSTALL, "patch.py"), "utf8");
+  const hook = /'(let a=e\.cmd;[^'\r\n]+)'\s*'([^'\r\n]+)'\s*'([^'\r\n]+)'/.exec(src);
+  assert.ok(hook);
+  const dispatch = vm.runInContext("(e,t,pa,ce,console)=>{" + hook.slice(1).join("") + "return;return true}", ctx);
+  const phone = Object.assign(() => {}, { dlzmodPaired: true });
+  const sendCommand = (send, cmd, args) => dispatch({ cmd, args }, { send }, HANDLERS, () => "-", { error() {} });
+  for (const lite of [true, false]) bench(({ ask, observe, frames, send, advance }) => {
+    observe();
+    assert.ok(ask(tone).running);
+    for (const cmd of ["RESET", "FACTORY_RESET", "RESTART_GUI", "DLZMOD_SETTINGS_LOAD"]) {
+      assert.equal(sendCommand(phone, cmd, {}), undefined, cmd);
+    }
+    assert.equal(sendCommand(phone, "SNAP_LOAD", { name: "../scene" }), undefined);
+    assert.equal(sendCommand(send, "DLZMOD_SETTINGS_LOAD", { op: [] }), undefined);
+    assert.ok(sendCommand(send, "DLZMOD_SETTINGS_LOAD", { id: "stale", load: true }));
+    advance(32);
+    assert.ok(ask({ op: "ping" }).running);
+    assert.equal(frames.at(-1).gain, tone.gain);
+    assert.ok(sendCommand(phone, "SNAP_LOAD", { name: "Show" }));
+    assert.equal(frames.at(-1), null);
+    assert.ok(ask(tone).running);
+    assert.ok(sendCommand(send, "RESET", {}));
+    assert.equal(frames.at(-1), null);
+  }, lite);
+});
 
 test("oscillator: only the latest screen and the local engine with current VU groups can arm a route", () => {
   bench(({ ask, engine, send, observe, frames, replies, advance }) => {
@@ -162,15 +227,18 @@ test("oscillator: live VU and screen pings needed independently, reconnect requi
 });
 
 test("oscillator: disconnect, recall, sleep, GUI reset and audio engine replacement cancel pending frames", () => {
-  for (const action of ["close", "disconnect", "SNAP_LOAD", "SNAP_DEFAULT_LOAD", "DLZMOD_SETTINGS_LOAD", "INIT", "RESTART_GUI",
-    "RESET", "sleep", "replace"]) {
+  for (const action of ["close", "disconnect", "SNAP_LOAD", "SNAP_DEFAULT_LOAD", "INIT", "RESTART_GUI",
+    "RESET", "FACTORY_RESET", "sleep", "replace"]) {
     bench(({ conn, screen, socket, frames, ask, observe, advance, jobs }) => {
       observe();
       ask(tone);
       if (action === "close") screen.emit("close");
       else if (action === "disconnect") socket.emit("disconnect");
-      else if (action === "replace") observe(vu, { send: Object.assign(() => {}, conn.send) });
-      else if (action === "sleep") {
+      else if (action === "replace") {
+        const replacement = { send: Object.assign(() => {}, conn.send) };
+        ctx.DLZMOD_toneWatch(new EventEmitter(), replacement, replacement);
+        observe(vu, replacement);
+      } else if (action === "sleep") {
         ctx.DLZMOD_sleepState().on = true;
         ask({ op: "ping" });
       } else ctx.DLZMOD_toneObserve({ cmd: action }, conn);
@@ -182,7 +250,7 @@ test("oscillator: disconnect, recall, sleep, GUI reset and audio engine replacem
 });
 
 test("oscillator: changing the local screen, applying settings or pressing sleep revokes a ramp", () => {
-  for (const cause of ["screen", "load", "sleep"]) {
+  for (const cause of ["screen", "loading", "setting", "sleep"]) {
     bench(({ ask, frames, observe, advance }) => {
       observe();
       assert.ok(ask(tone).running);
@@ -190,11 +258,12 @@ test("oscillator: changing the local screen, applying settings or pressing sleep
         const socket = new EventEmitter();
         ctx.DLZMOD_screenConnect(Object.assign(() => {}, { dlzmodLocal: true }), socket);
         socket.emit("close");
-      } else if (cause === "load") {
+      } else if (cause === "loading" || cause === "setting") {
         const old = ctx.DLZMOD_settingsState;
         try {
-          ctx.DLZMOD_settingsState = { setting: true };
+          ctx.DLZMOD_settingsState = { [cause]: true };
           assert.equal(ask({ op: "ping" }).running, false);
+          assert.equal(ask(tone).available, false);
         } finally {
           ctx.DLZMOD_settingsState = old;
         }

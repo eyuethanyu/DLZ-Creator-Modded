@@ -26,7 +26,10 @@ headphone output have separate buttons. The full-size page has four headphone ja
 two. The page
 starts stopped at 1 kHz with gain at silence and no selected output. The screen can request Start
 only after both the graph and the hub report a source. The host-only gate in `install/patch.py`
-keeps the physical blocks out of the card graph. On that build the page reports unavailable.
+keeps the physical blocks out of the card graph. The hub also requires a known DSP connection before
+it accepts a sine meter. Both local Socket.IO clients send INIT with the same User-Agent
+([faderlink](components/faderlink.md)). The host test supplies the DSP connection directly.
+The card has no verified DSP identity and keeps the page unavailable.
 See [the routing checks](components/mixergraph.md) for the evidence needed before enabling them.
 
 Where it lives: `install/card-core.sh` builds the card (used by the installer, `build-sd.sh` and the

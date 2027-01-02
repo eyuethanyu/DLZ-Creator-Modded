@@ -1327,9 +1327,9 @@ SERVER_PATCHES = [
         # wakes the mixer, or a sleep pad, is dropped there (DLZMOD_sleepCmd)
         "files: commands checked (DLZMOD_cmdAllowed); sleep (DLZMOD_sleepCmd)",
         'let a=e.cmd;if("function"!=typeof pa[a])',
-        'let a=e.cmd;DLZMOD_toneObserve(e,t);if(DLZMOD_sleepCmd(e,t))return;{let r=DLZMOD_cmdAllowed(pa,a,e.args,t.send,[ce("sd"),ce("usb")]);'
+        'let a=e.cmd;if(DLZMOD_sleepCmd(e,t))return;{let r=DLZMOD_cmdAllowed(pa,a,e.args,t.send,[ce("sd"),ce("usb")]);'
         'if(r)return console.error("dlzmod: refused",a,r),void t.send({cmd:a,id:e.id,data:!1})}'
-        'if("function"!=typeof pa[a])',
+        'DLZMOD_toneObserve(e,t);if("function"!=typeof pa[a])',
     ),
     (
         # stock takes a list of messages and calls itself for each, outside its try: lists in lists,
