@@ -1,7 +1,7 @@
 // Tests for the look of the mod's buttons and questions (dlzmod-panels.js): red for what deletes or replaces, as
 // Mackie's Factory Reset, green for the normal next step, white text on all of them.
 const assert = require("assert");
-const { ctx, ui, test, reset, settings, settingsPage, plain } = require("./harness");
+const { ctx, ui, test, reset, settings, settingsPage, plain, withGlobals } = require("./harness");
 
 const GO = ["confirm", "main"], RED = ["deny", "red"];
 const REL = { state: "newer", installed: "v0.5.0", version: "v0.5.1", size: 1200000 };
@@ -62,7 +62,10 @@ test("buttons: on the Mod page's tabs white, in the size of Mackie's own", () =>
     ctx.EXTERNAL = external;
     try {
       const pg = settingsPage();
-      for (const t of pg.tabs) t.onToggleON();
+      withGlobals({ Color: { ...ctx.Color, knobs: ["knob1", "knob2", "knob3", "knob4"] },
+        SET_KNOBS: () => {}, app: {} }, () => {
+        for (const t of pg.tabs) t.onToggleON();
+      });
       const named = ui.buttons.filter((b) => b.text);
       assert.ok(named.length > 15, "the page's buttons: " + named.length);
       for (const b of named) {

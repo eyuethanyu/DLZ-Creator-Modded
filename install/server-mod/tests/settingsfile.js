@@ -628,9 +628,16 @@ test("settings load: Load puts the presets and pad sounds on the card, sets what
   const sent = [];
   const sets = setters();
   const out = logs();
+  const previous = ctx.DLZMOD_toneHub;
+  const frames = [];
+  ctx.DLZMOD_toneHub = { live: {}, engine: (msg) => frames.push(plain(msg)) };
   try {
+    await ctx.DLZMOD_settingsLoad({ id: "stale", load: true }, sendTo([]), () => up.root, r.o(up));
+    assert.deepStrictEqual(frames, [], "a stale confirmation has no effect on playback");
     await ctx.DLZMOD_settingsLoad({ id, load: true }, sendTo(sent), () => up.root, r.o(up));
+    assert.deepStrictEqual(frames, [{ "dlzmod.tone": "" }], "an accepted load stops the oscillator");
   } finally {
+    ctx.DLZMOD_toneHub = previous;
     sets.restore();
     out.stop();
   }

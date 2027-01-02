@@ -56,7 +56,7 @@ test("PIN pad: a PIN set shows on the Remote panel instead of a popup; elsewhere
     assert.strictEqual(pg.pair.shown, true, "the new PIN shown");
     ctx.DLZMOD_netResult({ ok: false, quiet: true, text: "Too easy to guess" });
     assert.deepStrictEqual([ui.popups[0].text, ui.popups[0].opts.textColor], ["Too easy to guess", "red2"]);
-    pg.tabs[5].onToggleON();
+    pg.tabs[6].onToggleON();
     ctx.DLZMOD_netResult({ ok: true, quiet: true, text: "PIN set" });
     assert.deepStrictEqual([ui.popups[1].text, ui.popups[1].opts.textColor], ["PIN set", "green"]);
   } finally {

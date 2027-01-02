@@ -37,6 +37,9 @@ jobs:
       - name: Server mod unit tests
         run: node install/server-mod/test-dlzmod-server.js
 
+      - name: Oscillator routing on both model layouts
+        run: node --test tests/oscillator-graph.js
+
       - name: App mod unit tests
         run: node install/app-mod/test-dlzmod.js
 

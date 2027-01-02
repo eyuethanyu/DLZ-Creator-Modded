@@ -42,11 +42,12 @@ if (!appFile) {
 
 // the graph file in a fresh stand-in prelude: the flat block list it compiles (when it calls
 // compileGraph: what it pushes later never runs) and its VU groups
-function run(file) {
+function run(file, inspectOsc = false) {
   const vus = {};
   let blocks = null;
   const ctx = vm.createContext({ console, print() {}, debug() {} });
   ctx.globalThis = ctx;
+  ctx.OSC_HOST_GRAPH_CHECK = inspectOsc;  // Audit the candidate routing in this host VM only.
   class MixBuffer {
     constructor(name) {
       this.name = "" + name;
@@ -96,7 +97,10 @@ function run(file) {
   return { blocks, vus, ctx, compiled: blocks };
 }
 
-const stock = run(stockFile), patched = run(patchedFile);
+const stock = run(stockFile), patched = run(patchedFile, true);
+const shipping = run(patchedFile);
+assert.ok(!shipping.blocks.some((b) => /^dlzmodOsc/.test(b.buf)));
+assert.ok(!Object.keys(shipping.vus).some((k) => k.startsWith("dlzmod.tone.")));
 const usesExtraBand = (b) => /\.eq\.b(?:[4-9]|10)\./.test(JSON.stringify(b.p));
 const isExtraBand = (b) => b.type === "EqBand" && usesExtraBand(b);
 const withEq = patched.blocks;
@@ -107,6 +111,57 @@ const check = (ok, what) => {
   console.log((ok ? "ok    " : "FAIL  ") + what);
   if (!ok) fail = 1;
 };
+
+// The stock-file run is an audit of the real, compiled descriptors. Do not let a
+// synthetic shape match stand in for either graph. Filter only our private buffers
+// after proving that the only physical destinations are the explicit output gates.
+const oscBlocks = patched.blocks.filter((b) => /^dlzmodOsc/.test(b.buf));
+const sineVu = patched.vus["dlzmod.tone.sine"];
+if (sineVu) {
+  const ctx = patched.ctx;
+  const pairs = ctx.DLZMOD_toneMap.pairs.map((jack) => jack.map((out) => out.name));
+  const firstOsc = patched.blocks.indexOf(oscBlocks[0]);
+  const firstLim = patched.blocks.findIndex((b) => b.p.vu === "dlzmodLimIn");
+  const lastTap = patched.blocks.reduce((last, b, i) => b.type === "CopyTo" ? i : last, -1);
+  const taps = oscBlocks.filter((b) => b.type === "GainWithLinMixTo");
+  check(taps.length === 2 * pairs.length && firstOsc < firstLim &&
+    patched.blocks.indexOf(taps[1]) < firstLim && patched.blocks.indexOf(taps[2]) > lastTap,
+  "oscillator: Main before its physical limiter, headphones after the digital sends");
+  check(oscBlocks.every((b) => ["SineGen", "Clear", "GainWithLinMixTo"].includes(b.type)) &&
+    taps.every((b) => b.buf === "dlzmodOscOff" && b.p.src === "DLZMOD_toneSource(@dlzmod.tone)" &&
+      b.p.dest.startsWith("DLZMOD_toneDest(") && b.p.gain.startsWith("DLZMOD_toneLevel(")),
+  "oscillator: only private source blocks and the checked physical destinations");
+  const expected = nhpDestinations();
+  check(JSON.stringify(pairs) === JSON.stringify(expected), "oscillator: identified Main and physical headphone slots");
+  check(JSON.stringify(sineVu) === JSON.stringify(["dlzmodLimIn"]),
+    "oscillator: sine capability");
+  const wrong = [];
+  for (let outputs = 0; outputs < (1 << pairs.length); outputs++) {
+    const cmd = JSON.stringify({ signal: "sine", gain: -40, frequency: 1000, outputs, expires: Date.now() + 1200 });
+    const bind = (v) => vm.runInContext(v.replaceAll("@dlzmod.tone", JSON.stringify(cmd))
+      .replace(/@(m|a\.[0-3])\.(mix|mute)/g, "0"), ctx);
+    taps.forEach(({ p }, i) => {
+      const name = bind(p.dest).name;
+      const id = i >> 1;
+      const on = !!(outputs & (1 << id));
+      if (name !== (on ? expected[id][i % 2] : "dlzmodOscOff") || bind(p.mute) !== !on) wrong.push(outputs + "/" + i);
+    });
+  }
+  check(!wrong.length, "oscillator: all sine output masks " + wrong.slice(0, 3).join(" "));
+  patched.blocks = patched.blocks.filter((b) => !oscBlocks.includes(b));
+} else {
+  check(!oscBlocks.length, "oscillator: unrecognized graph silent, no private source or physical tap");
+}
+// Report the resolver's result for this exact firmware; an unavailable path
+// preserves stock but does not pass release acceptance for the oscillator.
+console.log("oscillator source capability: " + (sineVu ? "sine" : "none"));
+function nhpDestinations() {
+  const count = new Set(stock.blocks.filter((b) => /@a\.\d+\.send2usb/.test(b.p.dest || ""))
+    .map((b) => b.p.dest)).size;
+  const outputs = count === 4 ? ["aout16", "aout20"] : ["cout0", "cout1"];
+  const names = Array.from({ length: count }, (_, n) => "aout" + (n * 4));
+  return [outputs, ...Array.from({ length: count / 2 }, (_, j) => names.slice(j * 2, j * 2 + 2))];
+}
 
 // #60 the headphones: solo on each headphone whose Hear Solo (a.N.dlzmodSolo) is on, where stock has
 // headphone 1 only, and each headphone's computer send on the USB pair its key names
@@ -831,6 +886,7 @@ delete rest["smp.gain"];
 delete rest["dlzmod.lim"];
 check(JSON.stringify(rest["dlzmod.hp"]) === JSON.stringify(["dlzmodLimIn"]), "matched headphone output EQ advertised");
 delete rest["dlzmod.hp"];
+if (sineVu) delete rest["dlzmod.tone.sine"];
 check(JSON.stringify(rest) === JSON.stringify(stock.vus), `Mackie's ${Object.keys(stock.vus).length} VU groups as they were`);
 
 checkEqBands();

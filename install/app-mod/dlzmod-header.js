@@ -27,8 +27,10 @@ function DLZMOD_eqKnobs(list, prefix, band) {
 }
 
 function DLZMOD_knobStep(t) {
-  const key = t && (DLZMOD_knobState.steps || [])[t.knob];
+  const key = t && Number.isInteger(t.knob) && (DLZMOD_knobState.steps || [])[t.knob];
   if (!key || DLZMOD_external()) return;
+  // A local page may have no hub key: send its steps straight to the page.
+  if (typeof key === "function") return key(t.steps);
   const band = /\.eq\.b(\d+)\./.exec(key);
   if (band && Number(band[1]) > DLZMOD_eqCount()) return;
   const v = Number(Data.get(key));

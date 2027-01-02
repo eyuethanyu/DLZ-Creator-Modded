@@ -53,8 +53,8 @@ All from the repo root in Git Bash; `S=.claude/skills/ui-sandbox/sandbox.sh`.
 - Header shown: `905,60` Settings gear, `860,116` the Mod tab ("DLZ Creator Modded").
   Header hidden: `905,30` and `860,86` [PC: `905,60` with the header hidden lands on
   the Overview]
-- On the Mod tab, the sub-tabs (header hidden; shown: y `185`): `91,155` Display, `244,155`
-  Colors, `397,155` Time, `550,155` Network, `703,155` Remote, `856,155` Mod; on Time (header shown):
+- On the Mod tab, the sub-tabs (header hidden; shown: y `185`): `64,155` Display, `195,155`
+  Colors, `326,155` Time, `457,155` Network, `588,155` Remote, `719,155` Oscillator, `850,155` Mod; on Time (header shown):
   `250,508` Time Zone..., `737,508` Set Clock... (the clock picker: day up `202,155`, Set Clock `228,503`); on
   Remote: `859,281` the switch, `583,523` Random PIN,
   `795,523` Own PIN... (its pad: keys at x `436/512/588`, y `240/312/384/456`, ✓ at `588,456`)

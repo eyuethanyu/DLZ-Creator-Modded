@@ -26,6 +26,8 @@ dlzmod-server-headphones.js
 dlzmod-server-eqparse.js
 dlzmod-server-eqfiles.js
 dlzmod-server-eqimport.js
+# Test signal, screen lease and physical routes
+dlzmod-server-oscillator.js
 # the USB pair of each headphone's computer send, one headphone a pair
 dlzmod-server-headphone-usb.js
 # a clock that never jumps, finishing recordings without a shell, media back to read-only, size and date in the media list

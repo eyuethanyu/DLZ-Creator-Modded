@@ -34,6 +34,7 @@ function DLZMOD_settingsExcluded() {
 // key: set live they would be wrong. The channel faders too, as in stock's snapshots: the level is where
 // the fader stands. A pad's length and title come back from dspserver when it loads the sound
 function DLZMOD_settingsMomentary(k) {
+  if (k === "dlzmod.tone") return true;
   if (/^dlzmod\.hp\.[0-3]\.fade$/.test(k)) return true;
   return /^(hw_|usb|sd|bt|rec[A-Z]|timer|player\.|pad\.|sample\.|Bleep\.|K\.|ez\.|B\.temp\.|ctrl\.intercom\.|settings\.ndi\.(source|scan|netdevices|ip)$)/.test(k) ||
     /^(ip|streaming|eqBand|autoDucking|censorBleep|bank\.temp|ctrl\.fade\.enable|fx\.mode|fx\.ch|fx\.voice\.mode|settings\.demo)$/.test(k) ||
@@ -854,6 +855,7 @@ async function DLZMOD_settingsLoad(args, send, root, o) {
   // the file on the card waits for the next upload to replace it
   if (!a.load && (s.loading || DLZMOD_updateWrite.running)) return void (s.pending = null);
   if (!a.load) return DLZMOD_settingsDrop(dir, o);
+  if (DLZMOD_toneHub) DLZMOD_toneHalt(DLZMOD_toneHub);
   // the one write to the card, from here to the end: no update upload or boot log copy in between
   s.loading = true;
   DLZMOD_updateWrite.running = true;

@@ -32,7 +32,7 @@ function DLZMOD_hookPopups() {
 }
 
 // OSC's page has no tab: Remote's button opens it, Remote's tab stays lit
-const DLZMOD_SUB_REMOTE = 4, DLZMOD_SUB_OSC = 6;
+const DLZMOD_SUB_REMOTE = 4, DLZMOD_SUB_OSCILLATOR = 6, DLZMOD_SUB_OSC = 7;
 
 // every 3 s: the status of the panel on screen. Remote Control needs only its own part (the PIN changes
 // after each pairing), not Wi-Fi and SSH, and so does OSC; Time, the time now. Nothing on the mixer's own
@@ -66,6 +66,7 @@ function DLZMOD_settingsPage(parent, y) {
   Data.regWidget("dlzmod.spectrum", DLZMOD_rtaSwitched);
   Data.regWidget("dlzmod.rta", DLZMOD_rtaChanged);
   Data.regWidget("dlzmod.updateSeen", DLZMOD_syncDots);
+  Data.regWidget("dlzmod.sleep", DLZMOD_toneReconnect);
   const top = 44 + 8;   // sub-tabs (44) and a gap, then the panels
   return new Widget(parent, {
     anchors: [0, y, null, null, true, true],
@@ -74,12 +75,12 @@ function DLZMOD_settingsPage(parent, y) {
     paint: function () {},   // only the tabs and panels, the page's black between them
     _constructor: function () {
       this.sub = 0;
-      // in a browser no Network and Remote: only the mixer's own screen changes those (the server
-      // refuses them from other devices)
-      const names = ["Display", "Colors", "Time", "Network", "Remote", "Mod"];
-      const shown = DLZMOD_external() ? [0, 1, 2, 5] : [0, 1, 2, 3, 4, 5];
+      // Network, Remote and Oscillator are local. Keep the Mod page's id when moving its button.
+      const names = ["Display", "Colors", "Time", "Network", "Remote", "Mod", "Oscillator"];
+      const shown = DLZMOD_external() ? [0, 1, 2, 5] : [0, 1, 2, 3, 4, 6, 5];
+      const pitch = DLZMOD_external() ? 153 : 131;
       this.tabs = shown.map((i, k) => new ToggleButton(this, {
-        anchors: [k * 153, 0], w: 149, h: 44, text: names[i], opaque: false,
+        anchors: [k * pitch, 0], w: k === 6 ? 914 - k * pitch : pitch - 4, h: 44, text: names[i], opaque: false,
         colors: [Color.buttonBg, DLZMOD_accent()], textColor: Color.subNavButtonText, textColorON: Color.black,
         textStyle: { align: "left", valign: "middle", x: 7, y: 23, offsetX: 0, offsetY: 0, font: Font.font(600, "18px") },
         onToggleON: () => this.setSub(i),
@@ -93,16 +94,20 @@ function DLZMOD_settingsPage(parent, y) {
       this.network = DLZMOD_networkPanel(this, 0, top, 914);
       this.pair = DLZMOD_pairPanel(this, 0, top, 914, () => this.setSub(DLZMOD_SUB_OSC));
       this.osc = DLZMOD_oscPanel(this, 0, top, 914, () => this.setSub(DLZMOD_SUB_REMOTE));
+      this.oscillator = DLZMOD_external() ? null : DLZMOD_tonePanel(this, top, 914);
       this.about = DLZMOD_aboutPanel(this, 0, top, 914);
       this.groups = [[this.screen, this.meters], [this.colours], [this.time], [this.network], [this.pair],
-        [this.about], [this.osc]];
+        [this.about], this.oscillator ? [this.oscillator] : [], [this.osc]];
       this.setSub(0);
       setInterval(() => DLZMOD_pagePoll(this), 3000);
     },
     setSub: function (i) {
+      if (i === DLZMOD_SUB_OSCILLATOR && !this.oscillator) return;
+      if (this.sub === DLZMOD_SUB_OSCILLATOR && i !== DLZMOD_SUB_OSCILLATOR) DLZMOD_toneLeave(this.oscillator);
       this.sub = i;
       if (this.pair) this.pair.revealPin(false);   // leaving or opening Remote Control hides the PIN
       this.groups.forEach((g, j) => g.forEach((p) => p.setVisible(j === i)));
+      if (i === DLZMOD_SUB_OSCILLATOR) DLZMOD_toneEnter(this.oscillator);
       if (i === 2) $NET.cmd("DLZMOD_TIME", { op: "status" });
       if (i === 3) $NET.cmd("DLZMOD_NET", { op: "status" });
       if (i === 4) $NET.cmd("DLZMOD_NET", { op: "status", only: "pair" });
@@ -116,6 +121,7 @@ function DLZMOD_settingsPage(parent, y) {
       this.update();
     },
     onShow: function () {
+      if (this.sub === DLZMOD_SUB_OSCILLATOR) DLZMOD_toneEnter(this.oscillator);
       this.pair.revealPin(false);
       $NET.cmd("DLZMOD_NET", { op: "status" });
       $NET.cmd("DLZMOD_TIME", { op: "status" });
@@ -123,6 +129,7 @@ function DLZMOD_settingsPage(parent, y) {
       if (this.sub === 5) $NET.cmd("DLZMOD_BACKUP", {});
       if (this.sub === 5) setTimeout(DLZMOD_releaseSeen, 0);
     },
+    onHide: function () { DLZMOD_toneLeave(this.oscillator); },
   });
 }
 

@@ -648,3 +648,208 @@ function DLZMOD_hpValid(v) {
 function DLZMOD_hpFade(value) {
   return Number.isFinite(value) && value <= 0 && value >= -90 ? value : 0
 }
+
+// The engine has no JS sample callback. Read the configured blocks at graph build
+// time. Decline an unknown generator, a player with shared controls or a jack we
+// cannot identify: a tone must never land on a guessed slot. No changes to the
+// bleep, setup player, shared sends or their controls.
+function DLZMOD_toneFinish(list, outs, main, codec) {
+  globalThis.DLZMOD_toneMap = null
+  if (!Array.isArray(list) || !globalThis.DLZMOD_hpMapped) return []
+  const flat = []
+  function visit(items, current) {
+    items.forEach((b, at) => {
+      if (Array.isArray(b)) visit(b, current)
+      else if (b && !b.type) current = b
+      else if (b) flat.push({b, out: b.buf || current, items, at})
+    })
+  }
+  visit(list, null)
+  const bus = DLZMOD_toneOutputs(flat, outs, main, codec)
+  if (!bus) return []
+  const tone = DLZMOD_toneTone(flat)
+  if (!tone) return []
+  const [silence, sine] = createBuffer(['dlzmodOscOff', 'dlzmodOscSin'])
+  const sources = [silence, {type: 'Clear'}, sine, {type: 'Clear'}, {...tone, buf: sine}]
+  globalThis.DLZMOD_toneMap = {sine, silence, pairs: bus.pairs, raw: null, live: null}
+  // Main has its own physical copy. Preserve its limiter, and add the phones
+  // after all stock sends so a jack following Main never inherits its tone.
+  const tap = bus.meters[0]
+  tap.items.splice(tap.at, 0, [sources, DLZMOD_toneMix(bus.pairs[0], 0, silence)])
+  return bus.pairs.slice(1).map((pair, i) => DLZMOD_toneMix(pair, i + 1, silence))
+}
+
+function DLZMOD_toneStatus() {
+  return globalThis.DLZMOD_toneMap ? {'dlzmod.tone.sine': ['dlzmodLimIn']} : {}
+}
+
+// A stock fader's own dB and mute keys have to be present on the matching
+// pair. Don't assume the XS main, which shares its indices with HP3 on a
+// full-size, means the same thing in both graphs.
+function DLZMOD_toneOutputs(flat, outs, main, codec) {
+  if (![outs, codec, main].every(Array.isArray)) return null
+  const meters = flat.filter(({b}) => b.type === 'MaxMeter' && b.vu === 'dlzmodLimIn')
+  const jacks = flat.filter(({b}) => b.type === 'CopyFrom' && /@a\.[0-3]\.dlzmodSolo/.test(b.src))
+  if (meters.length !== 2 || ![4, 8].includes(jacks.length)) return null
+  const master = jacks.length === 4 ? [outs[16], outs[20]] : [codec[0], codec[1]]
+  if (main.length && (main.length !== 2 || main.some((out, i) => out !== master[i]))) return null
+  const pairs = [master]
+  for (let i = 0; i < jacks.length; i += 2) pairs.push([outs[4 * i], outs[4 * i + 4]])
+  if (!DLZMOD_tonePhysical(pairs, outs, codec) || !DLZMOD_toneMaster(flat, meters, master, outs.concat(codec))) {
+    return null
+  }
+  if (!DLZMOD_toneJacks(jacks, pairs, flat)) return null
+  return {meters, pairs}
+}
+
+function DLZMOD_toneJacks(jacks, pairs, flat) {
+  for (const [n, side] of jacks.entries()) {
+    const jack = Math.floor(n / 2)
+    if (side.out !== pairs[jack + 1][n % 2] || !side.b.src.includes(`@a.${jack}.dlzmodSolo`)) return null
+  }
+  for (let j = 1; j < pairs.length; j++) {
+    if (!DLZMOD_toneLevelKeys(flat, pairs[j], j)) return null
+  }
+  return true
+}
+
+function DLZMOD_tonePhysical(pairs, outs, codec) {
+  const slots = outs.concat(codec)
+  const analog = pairs.flat()
+  return new Set(analog).size === analog.length && analog.every(out =>
+    out && typeof out === 'object' && slots.indexOf(out) === slots.lastIndexOf(out))
+}
+
+// Refuse any later reader (a revision with a digital tap after the copy)
+// or a later writer to Main. Its own limiter alone may touch those buffers.
+function DLZMOD_toneMaster(flat, meters, master, slots) {
+  const first = flat.indexOf(meters[0])
+  if (first < 2 || first + 4 >= flat.length || flat[first + 1] !== meters[1]) return false
+  const limiter = flat[first + 2]
+  if (limiter.b.type !== 'Compressor' || limiter.b.vu !== 'dlzmodLimGr' ||
+      limiter.out !== master[0] || limiter.b.right !== master[1]) return false
+  const from = DLZMOD_toneFeed(flat, first, master, meters, slots)
+  if (!from || from[0] === from[1] || !DLZMOD_toneLevelKeys(flat.slice(0, first - 2), from, 0)) return false
+  return flat.slice(first + 5).every(({b, out}) => !master.includes(out) &&
+    !Object.values(b).some(v => master.includes(v) || (typeof v === 'string' && /\b(masterOuts|aout|cout)\b/.test(v))))
+}
+
+function DLZMOD_toneFeed(flat, first, master, meters, slots) {
+  const from = []
+  for (let s = 0; s < 2; s++) {
+    const side = flat[first - 2 + s]
+    if (side.b.type !== 'CopyFrom' || side.out !== master[s] || meters[s].out !== master[s]) return null
+    if (!side.b.src || typeof side.b.src !== 'object' || slots.includes(side.b.src)) return null
+    const post = flat[first + 3 + s]
+    if (post.b.type !== 'MaxMeter' || post.b.vu !== 'dlzmodLimOut' || post.out !== master[s]) return null
+    from.push(side.b.src)
+  }
+  return from
+}
+
+function DLZMOD_toneLevelKeys(flat, pair, id) {
+  const k = id === 0 ? '@m.' : '@a.' + (id - 1) + '.'
+  return pair.every(out => flat.some(({b, out: current}) =>
+    b.type === 'Gain' && b.gain === k + 'mix' && b.mute === k + 'mute' &&
+    (out === current || out === b.right) && !b.bypass))
+}
+
+// Require a real 1 kHz, -20 dB censor descriptor with separate frequency,
+// level and trigger. Reject a shared name, dynamic destination or other
+// plugin parameter. The original block still owns its own state and buffer.
+function DLZMOD_toneTone(flat) {
+  const tones = flat.filter(({b}) => b.type === 'SineGen')
+  if (tones.length !== 1) return null
+  const block = tones[0].b
+  const freq = Object.keys(block).find(k => /^(freq|frequency)$/.test(k) && block[k] === 1000)
+  const level = Object.keys(block).find(k => /^(level|gain)$/.test(k) && block[k] === -20)
+  if (!freq || !level) return null
+  const keys = Object.keys(block).filter(k => !['type', 'buf', freq, level].includes(k))
+  const on = 'DLZMOD_tonePlay(@dlzmod.tone)'
+  const copy = {...block, [freq]: 'DLZMOD_toneFrequency(@dlzmod.tone)'}
+  if (keys.length === 1 && keys[0] === 'enable' && block.enable === '@censorBleep') copy.enable = on
+  else if (keys.length === 1 && keys[0] === 'bypass' && block.bypass === '!@censorBleep') copy.bypass = '!' + on
+  else return null
+  return copy
+}
+
+// The current buffer here is *always* private silence. Until every key is
+// bound, even a default 0 dB gain has no physical output. Never select a
+// destination through a saved scene key or an unvalidated hub string.
+function DLZMOD_toneMix(pair, jack, silence) {
+  const strip = jack ? 'a.' + (jack - 1) : 'm'
+  const args = `@dlzmod.tone,${jack},@${strip}.mix,@${strip}.mute`
+  return [silence, ...pair.map((_, side) => ({
+    type: 'GainWithLinMixTo',
+    src: 'DLZMOD_toneSource(@dlzmod.tone)',
+    dest: `DLZMOD_toneDest(${args},${side})`,
+    gain: `DLZMOD_toneLevel(${args})`,
+    mute: `DLZMOD_toneLevel(${args}) <= -200`,
+  }))]
+}
+
+// The hub sends one short-lived command. Even if a stale controller sends
+// an invalid knob, an XS-only mask error or a bad JSON string, disconnect
+// every route together. Parse only when control data changes.
+function DLZMOD_toneState(raw) {
+  const map = globalThis.DLZMOD_toneMap
+  if (!map || typeof raw !== 'string' || !raw || raw.length > 256) return null
+  if (raw !== map.raw) {
+    map.raw = raw
+    map.live = null
+    try {
+      const v = JSON.parse(raw)
+      if (DLZMOD_toneValid(v, map)) map.live = v
+    } catch (e) {
+      // A torn packet must silence the previous selection.
+    }
+  }
+  // The host check deliberately reevaluates the same binding with a dead hub.
+  // Physical use also needs proof that the native engine schedules that reevaluation.
+  if (!map.live || !Number.isSafeInteger(map.live.expires) || typeof Date === 'undefined') return null
+  const left = map.live.expires - Date.now()
+  if (!(left > 0 && left <= 1200)) map.live = null
+  return map.live
+}
+
+function DLZMOD_toneValid(v, map) {
+  return !!v && v.signal === 'sine' &&
+    Number.isFinite(v.frequency) && v.frequency >= 20 && v.frequency <= 20000 &&
+    Number.isFinite(v.gain) && v.gain > -80 && v.gain <= -20 &&
+    Number.isInteger(v.outputs) && v.outputs > 0 && v.outputs < 2 ** map.pairs.length &&
+    DLZMOD_toneLevelsValid(v, map)
+}
+
+function DLZMOD_toneLevelsValid(v, map) {
+  return v.levels === undefined || (Array.isArray(v.levels) && v.levels.length === map.pairs.length &&
+      v.levels.every((db, i) => Number.isFinite(db) && db >= -80 && db <= v.gain && ((v.outputs & (1 << i)) || db === -80)))
+}
+
+function DLZMOD_tonePlay(raw) {
+  return !!DLZMOD_toneState(raw)
+}
+
+function DLZMOD_toneFrequency(raw) {
+  const state = DLZMOD_toneState(raw)
+  return state ? state.frequency : 1000
+}
+
+function DLZMOD_toneSource(raw) {
+  const state = DLZMOD_toneState(raw)
+  return state ? globalThis.DLZMOD_toneMap.sine : zero
+}
+
+// Preserve physical faders and mutes with their real dB bindings. The bleep
+// generator is already at -20 dB. Limit the test level even when the output fader is above unity.
+function DLZMOD_toneLevel(raw, jack, mix, mute) {
+  const state = DLZMOD_toneState(raw)
+  if (!state || !(state.outputs & (1 << jack)) || mute !== 0 || !Number.isFinite(mix) || mix <= -80) return -200
+  const db = state.levels ? state.levels[jack] : state.gain
+  if (!Number.isFinite(db) || db <= -80) return -200
+  return db + Math.min(0, mix) + 20
+}
+
+function DLZMOD_toneDest(raw, jack, mix, mute, side) {
+  const map = globalThis.DLZMOD_toneMap
+  return DLZMOD_toneLevel(raw, jack, mix, mute) > -200 ? map.pairs[jack][side] : map.silence
+}

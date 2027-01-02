@@ -13,6 +13,15 @@ replacement. Check that the current channel has stayed unchanged, recall the pre
 library, and verify its values again after restart. Repeat with a factory name and a changed
 source between preview and save. Check all four headphone slots per jack on both layouts.
 
+## Oscillator routing (#14)
+
+Run `node --test tests/oscillator-graph.js` for the two synthetic layouts and all stereo masks.
+Run the server and app suites for gain ramps, session expiry, page exit and encoder handoff.
+The graph comparison in `tests/patches.sh` checks the sine descriptor on each private model
+fixture and checks that the device build has no oscillator taps. Record the report even when
+the stock comparison passes. A missing sine descriptor blocks device playback. The simulation
+cannot establish analog isolation, encoder feel, signal level, smoothness or engine restart safety.
+
 ## What they need
 
 - WSL distro **Ubuntu** 24.04 or later, as root, from the repo root, with qemu 8 or later and its

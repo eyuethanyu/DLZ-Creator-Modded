@@ -27,7 +27,7 @@ const last = () => ui.cmds.at(-1);
 
 osc("opens from Remote, whose tab stays lit; Back; it asks for its own part alone", (pg) => {
   assert.ok(pg.osc.globalVisible() && !pg.pair.globalVisible());
-  assert.deepStrictEqual(plain(pg.tabs.map((t) => t.getVal())), [false, false, false, false, true, false]);
+  assert.deepStrictEqual(plain(pg.tabs.map((t) => t.getVal())), [false, false, false, false, true, false, false]);
   assert.deepStrictEqual(last(), ["DLZMOD_NET", { op: "status", only: "osc" }]);
   ui.cmds.length = 0;
   ctx.DLZMOD_pagePoll(pg);

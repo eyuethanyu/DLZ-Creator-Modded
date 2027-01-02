@@ -214,9 +214,11 @@ function DLZMOD_screenConnect(send, socket) {
     if (!(send && send.dlzmodLocal === true)) return false;
     const live = DLZMOD_screenLive || (DLZMOD_screenLive = []);
     live.push(send);
+    DLZMOD_toneLost(DLZMOD_noteState.screen);
     DLZMOD_noteState.screen = send;
     if (socket && typeof socket.once === "function") {
       socket.once("close", () => {
+        DLZMOD_toneLost(send);
         const i = live.indexOf(send);
         if (i >= 0) live.splice(i, 1);
         if (DLZMOD_noteState.screen === send) DLZMOD_noteState.screen = live[live.length - 1] || null;

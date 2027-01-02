@@ -556,7 +556,7 @@ APP_PATCHES = [
         # with every VU message
         "eq spectrum, limiter: their levels",
         "function parseVuData(t){function e(e,i){",
-        "function parseVuData(t){DLZMOD_rtaVu(t);DLZMOD_limVu(t);DLZMOD_hpVu(t);function e(e,i){",
+        "function parseVuData(t){DLZMOD_rtaVu(t);DLZMOD_limVu(t);DLZMOD_hpVu(t);DLZMOD_toneVu(t);function e(e,i){",
     ),
     (
         # the master's gate (Mackie's own, hidden for the master): Strip.haveGate
@@ -777,6 +777,7 @@ APP_PATCHES = [
         '$NET.addCallback("DLZMOD_FILES_LIST",(t=>DLZMOD_filesListed(t))),'
         '$NET.addCallback("DLZMOD_FILES_RESULT",(t=>DLZMOD_filesResult(t))),'
         '$NET.addCallback("DLZMOD_EQ_IMPORT_RESULT",(t=>DLZMOD_eqFileResult(t))),'
+        '$NET.addCallback("DLZMOD_TONE_STATE",(t=>DLZMOD_toneStatus(t))),'
         # the installer's backup on the card: its state, and Delete Backup's answer
         '$NET.addCallback("DLZMOD_BACKUP_STATE",(t=>DLZMOD_setBackupState(t))),'
         '$NET.addCallback("DLZMOD_BACKUP_RESULT",(t=>DLZMOD_backupResult(t))),'
@@ -1310,7 +1311,7 @@ SERVER_PATCHES = [
         "network: socket.io connections marked local or paired, others dropped",
         '};Xt(),e.on("message",(async e=>await la(e,t)))}',
         '};t.send.dlzmodLocal=DLZMOD_isLocal(e.handshake&&e.handshake.address);t.send.dlzmodSio=!0;'
-        'if(!DLZMOD_remoteAdmit(e,t.send))return;DLZMOD_ctlWatch(e,t);'
+        'if(!DLZMOD_remoteAdmit(e,t.send))return;DLZMOD_ctlWatch(e,t);DLZMOD_toneWatch(e,t);'
         'Xt(),e.on("message",(async e=>await la(e,t)))}',
     ),
     (
@@ -1328,7 +1329,7 @@ SERVER_PATCHES = [
         'let a=e.cmd;if("function"!=typeof pa[a])',
         'let a=e.cmd;if(DLZMOD_sleepCmd(e,t))return;{let r=DLZMOD_cmdAllowed(pa,a,e.args,t.send,[ce("sd"),ce("usb")]);'
         'if(r)return console.error("dlzmod: refused",a,r),void t.send({cmd:a,id:e.id,data:!1})}'
-        'if("function"!=typeof pa[a])',
+        'DLZMOD_toneObserve(e,t);if("function"!=typeof pa[a])',
     ),
     (
         # stock takes a list of messages and calls itself for each, outside its try: lists in lists,
@@ -1563,6 +1564,7 @@ SERVER_PATCHES = [
         # the picker's More... asks for the icons' names, from any client; answers to the sender only (i)
         "DLZMOD_ICONS(e,t,a,i){DLZMOD_icons(e,i)},"
         "DLZMOD_HP_EQ(e){DLZMOD_hpChange(e)},"
+        "DLZMOD_TONE(e,t,a,i){DLZMOD_toneCommand(e,i)},"
         # Sleep Now and the screen's touches for the idle timer, from the mixer's own screen (i)
         "DLZMOD_SLEEP(e,t,a,i){DLZMOD_sleepCommand(e,i)},"
         "async FIRMWARE_UPDATE_SUCCESS_OK(){",
@@ -1689,7 +1691,7 @@ GRAPH_SPECTRUM_PATCHES = [
     (
         "eq spectrum, limiter: their meters as the VU groups dlzmod.rta and dlzmod.lim",
         "configureVU({\n",
-        "configureVU({\n    'dlzmod.rta': DLZMOD_rtaMeters(),\n    'dlzmod.lim': DLZMOD_limMeters(),\n    ...DLZMOD_hpStatus(),\n",
+        "configureVU({\n    'dlzmod.rta': DLZMOD_rtaMeters(),\n    'dlzmod.lim': DLZMOD_limMeters(),\n    ...DLZMOD_hpStatus(),\n    ...DLZMOD_toneStatus(),\n",
     ),
     (
         # the master's gate: Mackie's own block, commented out in the graph (its keys m.gate.*
@@ -1752,6 +1754,9 @@ GRAPH_SPECTRUM_PATCHES = [
         "\ngraph.push(DLZMOD_rtaAnalyser())\n",
         "\ngraph.push(DLZMOD_srcHold())\n"
         "graph.push(DLZMOD_hpFinish(graph, typeof aout === 'undefined' ? [] : aout))\n"
+        # Only the offline graph inspection VM enables the candidate physical routes.
+        "if (globalThis.OSC_HOST_GRAPH_CHECK === true) graph.push(DLZMOD_toneFinish(graph, typeof aout === 'undefined' ? [] : aout,\n"
+        "    typeof masterOuts === 'undefined' ? [] : masterOuts, typeof cout === 'undefined' ? [] : cout))\n"
         "graph.push(DLZMOD_rtaAnalyser())\n",
     ),
 ]

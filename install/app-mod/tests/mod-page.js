@@ -209,7 +209,7 @@ test("Mod page: the Network and Remote status every 3 s, only while one of them 
   assert.strictEqual(poll.ms, 3000);
   const net = [["DLZMOD_NET", { op: "status" }]], time = [["DLZMOD_TIME", { op: "status" }]];
   const pair = [["DLZMOD_NET", { op: "status", only: "pair" }]];
-  for (const [tab, asks] of [[0, []], [1, []], [2, time], [3, net], [4, pair], [5, []]]) {
+  for (const [tab, asks] of [[0, []], [1, []], [2, time], [3, net], [4, pair], [6, []]]) {
     pg.tabs[tab].onToggleON();
     ui.cmds.length = 0;
     poll.fn();
