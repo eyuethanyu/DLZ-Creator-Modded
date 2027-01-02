@@ -171,7 +171,7 @@ compare)
   fi
   [ $ok = 1 ] || { echo "do not publish"; exit 1; }
   case $TAG in *-test*) echo "OK: draft $TAG is this PC's build of ${tagged:0:7}; a test: never publish, delete it (gh release delete $TAG --cleanup-tag)"; exit 0 ;; esac
-  echo "OK: draft $TAG is this PC's build of ${tagged:0:7}; replace the notes' first line, edit the highlights (they go to Discord), then publish"
+  echo "OK: draft $TAG is this PC's build of ${tagged:0:7}; replace the notes' first line, edit the highlights, then publish"
   ;;
 *)
   sed -n '2,/^[^#]/{ /^#/p; }' "$0"; exit 1 ;;

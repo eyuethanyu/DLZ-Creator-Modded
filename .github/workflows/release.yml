@@ -1,101 +1,105 @@
-# A version tag prepares its GitHub release (docs/DEVELOPMENT.md, "Releases", step 5): an annotated
-# tag vX.Y.Z on main makes a draft release vX.Y.Z with the notes from install/release/release-notes.sh
-# (the CHANGELOG.md section, grouped, with issue numbers, and the GPL source note). The release files
-# are built in the pinned build environment and attached to the draft (#158): signed with the
-# release key from the protected environment "release" (the maintainer approves the job). The PC
-# builds the same commit and compares (.claude/skills/release-build/release.sh compare) before the
-# mixer test; publishing stays a click by the maintainer.
-# A test tag vX.Y.Z-testN (any branch) makes a draft "vX.Y.Z-testN (test)" with the same files
-# unsigned (no key, no approval): delete both afterwards.
+# Version bumps on main dispatch this workflow at an annotated tag. Maintainer
+# tags still work, including unsigned test builds. Production builds publish
+# with their assets after the protected signing job succeeds.
 name: release
 
 on:
   push:
     tags: ['v*']
+  workflow_dispatch:
 
-permissions:
-  contents: write
-  issues: read
+permissions: {}
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
-  draft:
+  prepare:
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 25
+    permissions:
+      actions: read
+      contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
-
-      - name: Check the tag
+          persist-credentials: false
+      - name: Check the tag and release notes
         env:
           TAG: ${{ github.ref_name }}
+          GH_TOKEN: ${{ github.token }}
         run: |
-          [[ $TAG =~ ^v[0-9]\.[0-9]{1,2}\.[0-9]{1,2}(-test[0-9]+)?$ ]] \
-            || { echo "::error::$TAG is no version tag (vX.Y.Z, or vX.Y.Z-testN for a try)"; exit 1; }
-          git fetch --force origin "refs/tags/$TAG:refs/tags/$TAG"
+          set -euo pipefail
+          [ "$GITHUB_REF_TYPE" = tag ] || { echo "::error::Run this workflow on a version tag"; exit 1; }
+          [[ $TAG =~ ^v[0-9]\.[0-9]{1,2}\.[0-9]{1,2}(-test[0-9]+)?$ ]]
           [ "$(git cat-file -t "refs/tags/$TAG")" = tag ] \
-            || { echo "::error::$TAG is a lightweight tag: make an annotated one (git tag -a $TAG -m $TAG TESTED_SHA)"; exit 1; }
+            || { echo "::error::$TAG is a lightweight tag"; exit 1; }
+          [ "$(git rev-parse "refs/tags/$TAG^{commit}")" = "$(git rev-parse HEAD)" ]
           case $TAG in
             *-test*) ;;
-            *) git merge-base --is-ancestor "$GITHUB_SHA" origin/main \
-                 || { echo "::error::$TAG is not on main: tag the tested commit at the tip of main"; exit 1; } ;;
+            *) git merge-base --is-ancestor HEAD origin/main \
+                 || { echo "::error::$TAG is not on main"; exit 1; } ;;
           esac
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "::error::A release already exists for $TAG"
+            exit 1
+          fi
+          bash install/release/release-notes.sh "$TAG" >/dev/null
 
-      - name: Notes
+      - name: Wait for checks on the tagged main commit
+        if: ${{ !contains(github.ref_name, '-test') }}
         env:
-          TAG: ${{ github.ref_name }}
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh issue list --milestone "${TAG%%-test*}" --state all --limit 500 \
-            --json number,title --jq '.[] | "\(.number)\t\(.title)"' > "$RUNNER_TEMP/issues.txt"
-          [ -s "$RUNNER_TEMP/issues.txt" ] || { echo "::error::milestone ${TAG%%-test*} has no issues (or gh could not list them)"; exit 1; }
-          bash install/release/release-notes.sh "$TAG" "$RUNNER_TEMP/issues.txt" > "$RUNNER_TEMP/notes.md"
-          cat "$RUNNER_TEMP/notes.md"
+          set -euo pipefail
+          sha=$(git rev-parse HEAD)
+          for _ in {1..60}; do
+            status=$(gh run list --workflow checks.yml --branch main --event push --commit "$sha" \
+              --limit 1 --json status,conclusion --jq '.[0] // {}')
+            if [ "$(jq -r .status <<< "$status")" = completed ]; then
+              [ "$(jq -r .conclusion <<< "$status")" = success ] \
+                || { echo "::error::Main checks failed for $sha"; exit 1; }
+              exit 0
+            fi
+            sleep 20
+          done
+          echo "::error::Timed out waiting for main checks on $sha"
+          exit 1
 
-      - name: Draft release
-        env:
-          TAG: ${{ github.ref_name }}
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          title=$TAG
-          case $TAG in *-test*) title="$TAG (test)" ;; esac
-          gh release create "$TAG" --draft --verify-tag --title "$title" --notes-file "$RUNNER_TEMP/notes.md"
-
-  # a test tag: the release files unsigned, from any branch; never the release environment
   build-test:
-    needs: draft
+    needs: prepare
     if: contains(github.ref_name, '-test')
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    permissions:
+      contents: write
+      issues: read
     steps:
-      # no token in .git/config: the repo is mounted into the build
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Build (unsigned)
+      - name: Build unsigned test package
         env:
           TAG: ${{ github.ref_name }}
         run: bash install/release/ci-build.sh "$TAG"
-      - name: Attach to the draft
+      - name: Create test draft with assets
         env:
           TAG: ${{ github.ref_name }}
           GH_TOKEN: ${{ github.token }}
-        run: |
-          cd build/release
-          mapfile -t files < attach.txt
-          gh release upload "$TAG" --clobber "${files[@]}"
-          echo "Draft $TAG: unsigned test build attached; compare on the PC (release.sh compare $TAG)"
+        run: bash install/release/publish-build.sh "$TAG"
 
-  # a release tag (on main, checked by draft): signed with the release key; the job waits for the
-  # maintainer's approval of the environment "release" before the key is handed out
   build-release:
-    needs: draft
+    needs: prepare
     if: ${{ !contains(github.ref_name, '-test') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     environment: release
+    permissions:
+      contents: write
+      issues: read
     steps:
-      # no token in .git/config: the repo is mounted into the build
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -105,12 +109,17 @@ jobs:
           DLZMOD_RELEASE_KEY: ${{ secrets.DLZMOD_RELEASE_KEY }}
           DLZMOD_SIGNING_PASS: ${{ secrets.DLZMOD_SIGNING_PASS }}
         run: bash install/release/ci-build.sh "$TAG"
-      - name: Attach to the draft
+      - name: Publish signed assets
         env:
           TAG: ${{ github.ref_name }}
           GH_TOKEN: ${{ github.token }}
-        run: |
-          cd build/release
-          mapfile -t files < attach.txt
-          gh release upload "$TAG" --clobber "${files[@]}"
-          echo "Draft $TAG: signed build attached; compare on the PC (release.sh compare $TAG), test on the mixer, then publish."
+        run: bash install/release/publish-build.sh "$TAG"
+
+  # Releases created by GITHUB_TOKEN do not emit another workflow run.
+  older-box:
+    needs: build-release
+    permissions:
+      contents: write
+    uses: ./.github/workflows/older-box.yml
+    with:
+      tag: ${{ github.ref_name }}

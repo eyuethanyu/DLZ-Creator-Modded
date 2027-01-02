@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.11.0
+
+- (DLZ FEATURE) Import Squiglink parametric EQ presets from microSD or a paired browser
+- (DLZ FEATURE) Let users choose 3–10 EQ bands in Settings (default 10)
+
 ## v0.10.0
 
 - (DLZ FEATURE) Ten parametric EQ bands on channels and the main mix

@@ -1,6 +1,6 @@
 #!/bin/bash
 # The notes of a GitHub release (install/release/release-notes.sh, run by .github/workflows/release.yml):
-# the highlights for Discord, grouped and in order, prefixes off, issue numbers, the GPL note with links at the tag, and the stops
+# the highlights, section order, title prefixes, issue numbers, GPL links at the tag, and the stops
 # (no version tag, VERSION another one, no or an empty section, a bullet without a known prefix).
 # Offline, in a temporary folder; CI runs it.
 set -u
@@ -50,6 +50,21 @@ grep -q $'\r' <<< "$out" && bad "no CR in the notes" || ok "no CR in the notes"
 bash "$S" v0.3.0 > /dev/null 2> "$T/err" && ! [ -s "$T/err" ] && ok "without an issue list: no numbers, no warnings" || bad "without an issue list"
 GITHUB_REPOSITORY=someone/fork bash "$S" v0.3.0-test2 2>/dev/null | grep -q 'someone/fork/blob/v0.3.0-test2/install' \
   && ok "a test tag: the section of v0.3.0, links at the test tag and the repo it runs in" || bad "a test tag"
+
+printf 'v0.2.0\n' > "$T/install/release/reinstall-below"
+printf '141\tA new thing\n' >> "$T/issues.txt"
+out=$(bash "$S" v0.3.0 "$T/issues.txt" publish 2> "$T/err")
+grep -q '^\*\*Update from v0.2.0 or later:\*\*' <<< "$out" &&
+  grep -q '^\*\*New install:\*\*' <<< "$out" &&
+  grep -qx -- '- A new thing (#141)' <<< "$out" &&
+  ! grep -q 'Before publishing, replace this line' <<< "$out" \
+  && ok "publishable notes describe update and new install" || bad "publishable notes"
+
+printf 'v0.3.0\n' > "$T/install/release/reinstall-below"
+out=$(bash "$S" v0.3.0 "$T/issues.txt" publish 2> "$T/err")
+grep -q '^\*\*New install:\*\*' <<< "$out" &&
+  ! grep -q 'dlzmod-v0.3.0.tar' <<< "$out" \
+  && ok "full-install notes name only the installer" || bad "full-install notes"
 
 stop() {   # stop <description> <expected text in stderr> <tag>
   if bash "$S" "$3" > /dev/null 2> "$T/err"; then bad "$1: exit 0"

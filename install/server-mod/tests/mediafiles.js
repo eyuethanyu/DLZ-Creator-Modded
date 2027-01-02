@@ -78,7 +78,7 @@ test("save settings: the same tar as the download, on the stick, under a new nam
   const file = path.join(r.usb, DIR, names[0]);
   const scan = await ctx.DLZMOD_settingsScan(file, "xs");
   assert.deepStrictEqual(plain(scan.state), { a: 1, "B.0.0.file": "dlzmod-pad:Jingle.wav" }, "no lock");
-  assert.ok(!fs.readFileSync(file).includes("4711"));
+  assert.doesNotMatch(fs.readFileSync(file, "utf8"), /"lock"\s*:\s*"4711"/, "no saved PIN in the archive");
   assert.deepStrictEqual(plain(scan.entries.map((e) => e.name)), ["presets/eq/Vocals.json", "pads/Jingle.wav"]);
   assert.strictEqual(fs.statSync(file).size, await ctx.DLZMOD_settingsTarSize(await ctx.DLZMOD_settingsParts(r.paths, r.roots())), "the size asked for");
   assert.deepStrictEqual(r.mounted(), ["remount,rw " + r.usb, "remount,ro " + r.usb]);

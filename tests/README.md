@@ -109,7 +109,7 @@ checks, the sandbox and the device review. Say why before starting a rehearsal.
 | The server mod's writes to DLZDATA (the update upload, the boot log copy) | the server mod's unit tests, then `upload.sh` / `bootlog-copy.sh` |
 | Load Settings (`dlzmod-server-settingsfile.js`, `-settingstar.js`) | the server mod's unit tests, then `settings.sh` |
 | The UI sandbox (`dev/ui-sandbox/shim.js`, `dev.html`, `dev/ui-sandbox.sh`) | `node tests/ui-sandbox.js` (seconds); then the sandbox itself for what it shows |
-| The rules check (`.github/rules-check.js`, `.github/workflows/rules.yml`) | `node tests/rules-check.js` (seconds), then `node .github/rules-check.js <PR number>` on a real pull request (only reads; needs `gh`); on GitHub it works once it is on `main` |
+| The rules check (`.github/rules-check.js`, `.github/workflows/rules.yml`) | `node tests/rules-check.js` (seconds), then `node .github/rules-check.js <PR number>` on a real pull request (read-only, needs `gh`). On GitHub, dispatch **rules** from `main` with the PR number. |
 
 `update-checks.sh` in WSL, where the default user is root: as `nobody`, from the repo root:
 `setpriv --reuid=65534 --regid=65534 --clear-groups env HOME=/tmp bash tests/update-checks.sh`.

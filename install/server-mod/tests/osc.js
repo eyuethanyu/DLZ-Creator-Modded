@@ -466,7 +466,21 @@ for (const [how, close, open] of [["a flood", flood], ["the stop after errors", 
   ["another port", () => net({ op: "oscPort", port: 8001 }, sendTo([])), true]]) {
   osc("pads held when the System Lock went on are let go after it, also after " + how, {}, async (r) => {
     await r.quiet();
-    MS.locked = 20;
+    const retries = new Map();
+    const { setTimeout: schedule, clearTimeout: cancel } = ctx;
+    const runRetries = () => {
+      for (const [id, callback] of [...retries]) {
+        retries.delete(id);
+        callback();
+      }
+    };
+    ctx.setTimeout = (callback, delay) => {
+      if (delay !== MS.locked) return schedule(callback, delay);
+      const id = Symbol("locked pad retry");
+      retries.set(id, callback);
+      return id;
+    };
+    ctx.clearTimeout = (id) => typeof id === "symbol" ? retries.delete(id) : cancel(id);
     try {
       r.osc("/pad/1", "i", 1);
       r.osc("/pad/3", "i", 1);
@@ -474,14 +488,17 @@ for (const [how, close, open] of [["a flood", flood], ["the stop after errors", 
       r.state.lock = "x";
       await close(r);
       assert.strictEqual(!!ctx.DLZMOD_osc.live, !!open);
-      await tick(60);
-      assert.deepStrictEqual([r.ran, ctx.DLZMOD_osc.held.size], [[], 2], "not while it is locked");
+      assert.strictEqual(retries.size, 2);
+      runRetries();
+      assert.deepStrictEqual([r.ran, ctx.DLZMOD_osc.held.size, retries.size], [[], 2, 2], "not while it is locked");
       r.state.lock = "";
-      await tick(60);
+      runRetries();
       assert.deepStrictEqual(r.ran.map((m) => [m.cmd, m.args.idx, m.args.val]), [["PADPRSD", 0, 0], ["PADPRSD", 2, 0]], "once each");
-      assert.strictEqual(ctx.DLZMOD_osc.held.size, 0, "and no timer left");
+      assert.strictEqual(ctx.DLZMOD_osc.held.size, 0);
+      assert.strictEqual(retries.size, 0, "no timer left");
     } finally {
-      MS.locked = 1000;
+      ctx.setTimeout = schedule;
+      ctx.clearTimeout = cancel;
     }
   });
 }
